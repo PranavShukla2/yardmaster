@@ -1,1 +1,21 @@
+export {
+  AcceptanceCommandSchema,
+  BUDGET_DEFAULTS,
+  type BudgetOverrides,
+  BudgetOverridesSchema,
+  type Budgets,
+  BudgetsSchema,
+  type DiffStats,
+  DiffStatsSchema,
+  type Feedback,
+  FeedbackSchema,
+  type Task,
+  TaskIdSchema,
+  TaskSchema,
+  TIER_SOURCES,
+  TIERS,
+  type Tier,
+  type TierSource,
+  WorkerIdSchema,
+} from "./task.js";
 export { isTaskStatus, TASK_STATUSES, type TaskStatus } from "./task-status.js";
