@@ -6,6 +6,7 @@ export {
   TierRuleSchema,
   WorkerConfigSchema,
 } from "./config.js";
+export { EventBus, type EventMap, type Handler, type HandlerErrorReporter } from "./event-bus.js";
 export { type NewTaskInput, NewTaskInputSchema } from "./new-task.js";
 export {
   canTransition,
