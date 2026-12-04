@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { EventBus } from "./event-bus.js";
+import type { YardmasterEvents } from "./events.js";
 
 type Events = { ping: { n: number }; pong: string };
 
@@ -124,5 +125,25 @@ describe("EventBus", () => {
       expect.any(Error),
     );
     spy.mockRestore();
+  });
+});
+
+describe("YardmasterEvents", () => {
+  it("types the bus by event name", () => {
+    const b = new EventBus<YardmasterEvents>({ onError: vi.fn() });
+    const lines: string[] = [];
+    b.on("task.log", ({ line }) => lines.push(line));
+    b.emit("task.log", {
+      task_id: "t_1",
+      stream: "stdout",
+      line: "ok",
+      at: "2026-12-04T00:00:00Z",
+    });
+    // Never called: this only checks that a wrong payload fails to typecheck.
+    const _wrongPayload = () =>
+      // @ts-expect-error: payload must match the event's type
+      b.emit("task.log", { task_id: "t_1" });
+    expect(typeof _wrongPayload).toBe("function");
+    expect(lines).toEqual(["ok"]);
   });
 });
