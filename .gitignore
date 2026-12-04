@@ -1,0 +1,29 @@
+# dependencies
+node_modules/
+
+# build output
+dist/
+*.tsbuildinfo
+coverage/
+
+# secrets: never commit (CLAUDE.md §2.6)
+.env
+.env.*
+!.env.example
+
+# local state
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+.yardmaster/
+.worktrees/
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# logs
+*.log
