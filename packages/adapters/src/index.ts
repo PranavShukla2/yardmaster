@@ -7,3 +7,9 @@ export {
   type WorkerEvent,
   type WorkerHealth,
 } from "./adapter.js";
+export {
+  FakeAdapter,
+  type FakeAdapterOptions,
+  type FakeScript,
+  OutsideWorktreeError,
+} from "./fake-adapter.js";
