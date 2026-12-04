@@ -1,3 +1,4 @@
+export { type NewTaskInput, NewTaskInputSchema } from "./new-task.js";
 export {
   AcceptanceCommandSchema,
   BUDGET_DEFAULTS,
