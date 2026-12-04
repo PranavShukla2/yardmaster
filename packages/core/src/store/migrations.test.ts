@@ -1,5 +1,9 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import BetterSqlite3 from "better-sqlite3";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { openDatabase } from "./database.js";
 import { MIGRATIONS, type Migration, MigrationError, migrate } from "./migrations.js";
 
 const fixed = () => "2026-12-04T12:00:00.000Z";
@@ -71,5 +75,28 @@ describe("migrate", () => {
     expect(() => insert.run("a", "done", "{}")).toThrow(/CHECK constraint/);
     expect(() => insert.run("b", "queued", "not json")).toThrow(/CHECK constraint/);
     expect(() => insert.run("c", "queued", "{}")).not.toThrow();
+  });
+});
+
+describe("openDatabase", () => {
+  const dirs: string[] = [];
+  afterEach(() => {
+    for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("migrates, enables foreign keys, and uses WAL for files", () => {
+    const dir = mkdtempSync(join(tmpdir(), "yardmaster-db-"));
+    dirs.push(dir);
+    const db = openDatabase(join(dir, "y.db"));
+    expect(db.pragma("journal_mode", { simple: true })).toBe("wal");
+    expect(db.pragma("foreign_keys", { simple: true })).toBe(1);
+    expect(tables(db)).toContain("tasks");
+    db.close();
+  });
+
+  it("works in memory", () => {
+    const db = openDatabase(":memory:");
+    expect(tables(db)).toContain("task_transitions");
+    db.close();
   });
 });
