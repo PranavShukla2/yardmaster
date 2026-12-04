@@ -2,6 +2,10 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   test: {
-    projects: ["packages/*"],
+    dir: "packages",
+  },
+  resolve: {
+    // Load workspace packages from their TypeScript source, so tests never need a build first.
+    conditions: ["@yardmaster/source"],
   },
 });
