@@ -20,6 +20,11 @@ export {
 export { openDatabase } from "./store/database.js";
 export { MIGRATIONS, type Migration, MigrationError, migrate } from "./store/migrations.js";
 export {
+  StoreCorruptionError,
+  TaskNotFoundError,
+  TaskStore,
+} from "./store/task-store.js";
+export {
   AcceptanceCommandSchema,
   BUDGET_DEFAULTS,
   type BudgetOverrides,
