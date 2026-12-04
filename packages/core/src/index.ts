@@ -22,7 +22,10 @@ export { MIGRATIONS, type Migration, MigrationError, migrate } from "./store/mig
 export {
   StoreCorruptionError,
   TaskNotFoundError,
+  type TaskPatch,
+  TaskPatchSchema,
   TaskStore,
+  type TransitionRecord,
 } from "./store/task-store.js";
 export {
   AcceptanceCommandSchema,
