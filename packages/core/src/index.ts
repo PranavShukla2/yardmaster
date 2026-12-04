@@ -8,6 +8,14 @@ export {
 } from "./config.js";
 export { type NewTaskInput, NewTaskInputSchema } from "./new-task.js";
 export {
+  canTransition,
+  IllegalTransitionError,
+  isTerminal,
+  TRANSITIONS,
+  type TransitionOptions,
+  transition,
+} from "./state-machine.js";
+export {
   AcceptanceCommandSchema,
   BUDGET_DEFAULTS,
   type BudgetOverrides,
