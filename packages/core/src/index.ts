@@ -17,6 +17,7 @@ export {
   type TransitionOptions,
   transition,
 } from "./state-machine.js";
+export { MIGRATIONS, type Migration, MigrationError, migrate } from "./store/migrations.js";
 export {
   AcceptanceCommandSchema,
   BUDGET_DEFAULTS,
