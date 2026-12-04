@@ -93,10 +93,11 @@ Some CLIs keep credentials in the OS keychain, which a container cannot read. Fo
 - Docker for workers (Docker Desktop / OrbStack / Colima on macOS).
 
 ### Commands (keep this section accurate as scripts are added)
-- `pnpm install`
+- `pnpm install` (pnpm 11 via corepack: `corepack enable pnpm`; see ADR 0001 for why not 12)
 - `pnpm check`: lint + typecheck + test across all packages. **Must pass before every commit.**
-- `pnpm test`, `pnpm lint`, `pnpm typecheck`
-- `pnpm dev`: monitor + dashboard in watch mode
+- `pnpm test`, `pnpm lint`, `pnpm typecheck`, `pnpm build`
+- `pnpm format`: apply Biome formatting and safe lint fixes
+- `pnpm dev`: monitor + dashboard in watch mode (📋 planned, arrives with M4/M5)
 
 ---
 
