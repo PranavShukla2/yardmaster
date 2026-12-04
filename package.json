@@ -1,0 +1,20 @@
+{
+  "name": "yardmaster",
+  "private": true,
+  "description": "Local-first orchestrator: Claude Code plans and reviews, other AI coding CLIs do the work.",
+  "license": "MIT",
+  "type": "module",
+  "packageManager": "pnpm@11.29.0",
+  "engines": {
+    "node": ">=24.11"
+  },
+  "scripts": {
+    "typecheck": "pnpm -r --if-present typecheck",
+    "build": "pnpm -r --if-present build",
+    "check": "pnpm typecheck"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "typescript": "^7.0.2"
+  }
+}
