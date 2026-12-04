@@ -1,0 +1,73 @@
+# Yardmaster
+
+> A yardmaster decides which train goes on which track. Yardmaster decides which AI coding
+> agent gets which task, then checks the work before anyone calls it done.
+
+**Status: early development. Nothing here is usable yet.** See the feature table below for
+what works today.
+
+Yardmaster is a local-first, open-source orchestrator that lets **Claude Code act as the lead
+engineer** and delegate work to other AI coding CLIs (Gemini CLI, OpenCode, Codex, …):
+
+- **Claude Code plans and reviews.** Other CLIs (and Claude Code's own subagents) do the work.
+- **Verification-gated.** A task is never "done" because a model said so. Its acceptance
+  commands (tests, typecheck, lint) must pass before Claude reviews the diff.
+- **Isolated and capped.** Each task runs in its own git worktree, ideally in a Docker container
+  with memory, CPU, disk and time limits.
+- **Quota-aware.** When a worker runs out of quota, the task moves to the next worker in its
+  fallback chain.
+- **Tier routing.** Tasks are `fast`, `standard` or `deep`. You choose, a policy chooses, or
+  plain-code heuristics do. Failed tasks escalate, so hard work ends up with an Opus subagent.
+- **Watchable.** A monitor daemon (plain code, not an LLM) streams everything to a web
+  dashboard.
+
+## Feature status
+
+✅ working · 🧪 experimental · 📋 planned
+
+| Feature | Status |
+| --- | --- |
+| Monorepo, strict TypeScript, lint/test/CI gate | ✅ |
+| Task model, state machine, SQLite store | 📋 M1 |
+| Worktree manager, Docker runner with caps | 📋 M2 |
+| Adapters: Gemini, OpenCode, Codex | 📋 M2 |
+| Quota fallback chain, tier routing | 📋 M2 |
+| MCP server for Claude Code | 📋 M3 |
+| Monitor daemon, Claude Code hooks | 📋 M4 |
+| Web dashboard | 📋 M5 |
+| `yardmaster init / doctor / up` | 📋 M6 |
+
+Verified CLI versions per adapter will be listed here once adapters exist.
+
+## Compliance by design
+
+- Claude is used **only through the official Claude Code client**. Yardmaster never reads,
+  copies or forwards OAuth tokens or credentials, and never calls Anthropic's API with
+  subscription credentials. Claude-side work runs as Claude Code's own subagents.
+- An optional, off-by-default API-key mode (your `ANTHROPIC_API_KEY`, billed per token) will be
+  clearly labelled.
+- Every other provider is driven only through **its own official CLI**, logged in by you.
+
+Details and sources: `docs/compliance.md` (📋 planned).
+
+## Development
+
+Requires Node 24.11+ (26 recommended) and pnpm 11 via corepack.
+
+```sh
+corepack enable pnpm
+pnpm install
+pnpm check   # lint + typecheck + test, must pass before every commit
+```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the branch, commit and PR workflow.
+
+## Built with AI assistance
+
+This project is openly built with AI coding assistants, mainly Claude Code. Commits carry a
+`Co-Authored-By` trailer when an assistant helped write them. Every change still goes through
+CI and review before it reaches `main`.
+
+## License
+
+[MIT](LICENSE)
