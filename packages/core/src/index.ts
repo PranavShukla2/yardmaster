@@ -17,6 +17,7 @@ export {
   type TransitionOptions,
   transition,
 } from "./state-machine.js";
+export { openDatabase } from "./store/database.js";
 export { MIGRATIONS, type Migration, MigrationError, migrate } from "./store/migrations.js";
 export {
   AcceptanceCommandSchema,
