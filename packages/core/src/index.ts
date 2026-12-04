@@ -1,3 +1,11 @@
+export {
+  type Config,
+  ConfigError,
+  ConfigSchema,
+  parseConfig,
+  TierRuleSchema,
+  WorkerConfigSchema,
+} from "./config.js";
 export { type NewTaskInput, NewTaskInputSchema } from "./new-task.js";
 export {
   AcceptanceCommandSchema,
