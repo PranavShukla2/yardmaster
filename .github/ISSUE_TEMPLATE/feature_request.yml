@@ -1,0 +1,29 @@
+name: Feature request
+description: Suggest a feature or a new worker adapter.
+labels: ["type:feat"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What are you trying to do, and what gets in the way today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: What you'd like Yardmaster to do. For a new adapter, link the CLI's docs for headless/non-interactive use.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+  - type: checkboxes
+    id: compliance
+    attributes:
+      label: Compliance
+      options:
+        - label: This works through the provider's official CLI or API and doesn't require reading or forwarding anyone's credentials.
+          required: true

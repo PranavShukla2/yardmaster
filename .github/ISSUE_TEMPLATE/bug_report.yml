@@ -1,0 +1,46 @@
+name: Bug report
+description: Something in Yardmaster doesn't work as documented.
+labels: ["type:fix"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Security problems go to [private vulnerability reporting](https://github.com/PranavShukla2/yardmaster/security/advisories/new), not here.**
+        Remove any tokens or keys from logs before pasting them.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. yardmaster up
+        2. delegate a task to ...
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs / output
+      description: Redact anything that looks like a key or token.
+      render: shell
+  - type: input
+    id: version
+    attributes:
+      label: Yardmaster version or commit
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, Node version, Docker runtime (Docker Desktop / OrbStack / Colima), and the worker CLI + version involved.
+      placeholder: "macOS 15, Node 26.14, OrbStack 2.1, gemini-cli 1.4.0"
+    validations:
+      required: true

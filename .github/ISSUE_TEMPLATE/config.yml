@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions and ideas
+    url: https://github.com/PranavShukla2/yardmaster/discussions
+    about: Ask questions or float an idea before it becomes an issue.
+  - name: Report a security vulnerability
+    url: https://github.com/PranavShukla2/yardmaster/security/advisories/new
+    about: Please report security issues privately.
