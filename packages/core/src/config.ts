@@ -1,0 +1,97 @@
+import { z } from "zod";
+import { BudgetsSchema, TIERS, WorkerIdSchema } from "./task.js";
+
+const LOOPBACK_HOSTS = new Set(["127.0.0.1", "::1", "localhost"]);
+
+/** One worker the user has installed and logged in to, and the tiers it may serve. */
+export const WorkerConfigSchema = z.strictObject({
+  id: WorkerIdSchema,
+  enabled: z.boolean().default(true),
+  tiers: z.array(z.enum(TIERS)).min(1).default(["standard"]),
+});
+
+/** A tier policy rule: a task carrying any of these labels gets this tier. */
+export const TierRuleSchema = z.strictObject({
+  labels: z.array(z.string().trim().toLowerCase().min(1)).min(1),
+  tier: z.enum(TIERS),
+});
+
+/** The contents of `yardmaster.config.json`. Secrets never live here; API keys come from env. */
+export const ConfigSchema = z
+  .strictObject({
+    version: z.literal(1),
+    workers: z.array(WorkerConfigSchema).default([]),
+    default_fallback_chain: z.array(WorkerIdSchema).default([]),
+    default_budgets: BudgetsSchema.prefault({}),
+    tier_policy: z
+      .strictObject({
+        default_tier: z.enum(TIERS).default("standard"),
+        rules: z.array(TierRuleSchema).default([]),
+        /** Failed or rejected attempts on one tier before the task moves up a tier. */
+        escalate_after_failures: z.int().min(1).max(10).default(2),
+      })
+      .prefault({}),
+    monitor: z
+      .strictObject({
+        host: z.string().min(1).default("127.0.0.1"),
+        port: z.int().min(1024).max(65_535).default(4317),
+        /** Must be true to bind anywhere but loopback: the API can cancel and accept tasks. */
+        allow_remote: z.boolean().default(false),
+      })
+      .prefault({}),
+    api_key_mode: z
+      .strictObject({
+        /** Lets the dashboard call Claude with ANTHROPIC_API_KEY, billed per token. */
+        enabled: z.boolean().default(false),
+      })
+      .prefault({}),
+  })
+  .superRefine((config, ctx) => {
+    const ids = config.workers.map((w) => w.id);
+    const known = new Set(ids);
+    if (known.size !== ids.length) {
+      ctx.addIssue({ code: "custom", path: ["workers"], message: "worker ids must be unique" });
+    }
+    if (new Set(config.default_fallback_chain).size !== config.default_fallback_chain.length) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["default_fallback_chain"],
+        message: "worker ids must be unique",
+      });
+    }
+    config.default_fallback_chain.forEach((id, i) => {
+      if (!known.has(id)) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["default_fallback_chain", i],
+          message: `"${id}" is not in workers; add it there or remove it here`,
+        });
+      }
+    });
+    if (!config.monitor.allow_remote && !LOOPBACK_HOSTS.has(config.monitor.host)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["monitor", "host"],
+        message: `"${config.monitor.host}" is not loopback; set monitor.allow_remote to true to expose the monitor on your network`,
+      });
+    }
+  });
+/** Validated Yardmaster configuration with all defaults filled in. */
+export type Config = z.infer<typeof ConfigSchema>;
+
+/** Thrown when a config file fails validation. The message lists every bad field. */
+export class ConfigError extends Error {
+  override readonly name = "ConfigError";
+}
+
+/** Validates raw parsed JSON as a Config, or throws a ConfigError that names each bad field. */
+export function parseConfig(raw: unknown, source = "yardmaster.config.json"): Config {
+  const result = ConfigSchema.safeParse(raw);
+  if (!result.success) {
+    throw new ConfigError(
+      `Invalid ${source}:\n${z.prettifyError(result.error)}\nFix the fields above and try again.`,
+      { cause: result.error },
+    );
+  }
+  return result.data;
+}
