@@ -18,4 +18,5 @@ export {
   safeEnv,
 } from "./executor.js";
 export { GitError, git, gitSucceeds } from "./git.js";
+export { buildPrompt } from "./prompt.js";
 export { branchFor, type Worktree, WorktreeManager } from "./worktree-manager.js";
