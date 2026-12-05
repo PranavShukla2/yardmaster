@@ -38,6 +38,9 @@ importers:
 
   packages/monitor:
     dependencies:
+      '@yardmaster/adapters':
+        specifier: workspace:*
+        version: link:../adapters
       '@yardmaster/core':
         specifier: workspace:*
         version: link:../core

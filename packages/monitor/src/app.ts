@@ -1,5 +1,6 @@
 import {
   type Config,
+  claudeModelFor,
   generateTaskId,
   IllegalTransitionError,
   NewTaskInputSchema,
@@ -13,6 +14,7 @@ import {
 import Fastify, { type FastifyInstance } from "fastify";
 import { ZodError, z } from "zod";
 import { refuseReason } from "./request-guard.js";
+import type { WorkerStatus } from "./workers.js";
 
 /** What the API needs. Everything is injected, so tests can use fakes. */
 export interface AppDeps {
@@ -24,6 +26,8 @@ export interface AppDeps {
   requeueOrFail: (taskId: string) => Task;
   /** The task branch's redacted diff against its base. */
   diff: (taskId: string) => Promise<string>;
+  /** Every configured worker with its health (workerStatuses). */
+  workers: () => Promise<WorkerStatus[]>;
   now?: () => string;
 }
 
@@ -82,12 +86,23 @@ export function createApp(deps: AppDeps): FastifyInstance {
     return { task: deps.store.require(id), history: deps.store.history(id) };
   });
 
+  app.get("/api/workers", async () => deps.workers());
+
+  /** Where a task would go, without creating it; a Claude route is Claude Code's to run. */
+  app.post("/api/route", async (request) => {
+    const { tier, tier_source, worker, fallback_chain } = resolve(request.body);
+    return { tier, tier_source, worker, fallback_chain, claude_model: claudeModelFor(worker) };
+  });
+
   app.post("/api/tasks", async (request, reply) => {
-    const input = NewTaskInputSchema.parse(request.body);
-    const now = (deps.now ?? (() => new Date().toISOString()))();
-    const task = deps.store.insert(
-      resolveNewTask(input, deps.config, { id: generateTaskId(), now }),
-    );
+    const task = resolve(request.body);
+    const model = claudeModelFor(task.worker);
+    if (model) {
+      return reply.code(422).send({
+        error: `This task routes to "${task.worker}", which Yardmaster never runs itself; run it in a Claude Code subagent with model "${model}" (check routes with POST /api/route).`,
+      });
+    }
+    deps.store.insert(task);
     deps.scheduler.tick();
     return reply.code(201).send(task);
   });
@@ -120,6 +135,14 @@ export function createApp(deps: AppDeps): FastifyInstance {
     }
     return reply.type("text/x-diff; charset=utf-8").send(await deps.diff(id));
   });
+
+  function resolve(body: unknown): Task {
+    const now = (deps.now ?? (() => new Date().toISOString()))();
+    return resolveNewTask(NewTaskInputSchema.parse(body), deps.config, {
+      id: generateTaskId(),
+      now,
+    });
+  }
 
   return app;
 }
