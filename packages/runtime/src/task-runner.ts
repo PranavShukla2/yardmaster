@@ -1,6 +1,7 @@
 import type { FailureKind, WorkerAdapter, WorkerEvent } from "@yardmaster/adapters";
 import {
   type Config,
+  claudeModelFor,
   nextEscalation,
   redact,
   type Task,
@@ -64,9 +65,12 @@ export class TaskRunner {
 
     const adapter = this.deps.adapters.get(task.worker);
     if (!adapter) {
+      const model = claudeModelFor(task.worker);
       return this.#fail(
         task.id,
-        `No adapter is registered for worker "${task.worker}". Check the workers list in yardmaster.config.json.`,
+        model
+          ? `This task is routed to "${task.worker}", which Yardmaster never runs itself. Hand it to a Claude Code subagent with model "${model}" instead (CLAUDE.md §2.2).`
+          : `No adapter is registered for worker "${task.worker}". Check the workers list in yardmaster.config.json.`,
       );
     }
 
