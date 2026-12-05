@@ -34,4 +34,7 @@ corepack that supports it.
   problem, adding `typescript-eslint` for those rules alone is the escape hatch.
 - Biome's React rules are fewer than eslint-plugin-react's. Revisit in M5 if the dashboard
   needs them.
+- `complexity/useLiteralKeys` is off. It contradicts the tsconfig's
+  `noPropertyAccessFromIndexSignature`, which requires `env["KEY"]` for index signatures so that
+  "this key might be missing" stays visible. Biome can't see types, so it can't tell the cases apart.
 - Contributors need the Biome editor extension for format-on-save. CONTRIBUTING says so.
