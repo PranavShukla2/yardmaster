@@ -1,5 +1,4 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import {
   type ClaudeModel,
   NewTaskInputSchema,
@@ -8,6 +7,8 @@ import {
   type TierSource,
 } from "@yardmaster/core";
 import type { MonitorClient } from "./monitor-client.js";
+import { respond } from "./respond.js";
+import { registerTaskTools } from "./task-tools.js";
 
 /** Reported to Claude Code during the MCP handshake. */
 export const SERVER_VERSION = "0.0.0";
@@ -90,6 +91,7 @@ export function createServer(monitor: MonitorClient): McpServer {
       }),
   );
 
+  registerTaskTools(server, monitor);
   return server;
 }
 
@@ -115,14 +117,4 @@ function claudeHandoff(route: Route, acceptance: string[]): string {
     `Run this task in a Claude Code subagent with model "${route.claude_model}", giving it the title and spec you sent here.`,
     `It is done only when these pass: ${acceptance.join(" && ")}.`,
   ].join("\n");
-}
-
-/** Runs a tool body and turns any failure into an MCP error result Claude can read. */
-async function respond(body: () => Promise<string>): Promise<CallToolResult> {
-  try {
-    return { content: [{ type: "text", text: await body() }] };
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    return { isError: true, content: [{ type: "text", text: message }] };
-  }
 }
