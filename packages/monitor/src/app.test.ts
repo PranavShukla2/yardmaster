@@ -47,6 +47,16 @@ function makeApp(config: Config = workersConfig): FastifyInstance {
     scheduler: { tick, cancel: async (id) => store.transition(id, "cancelled") },
     requeueOrFail: (id) => store.transition(id, "queued"),
     diff: async (id) => `diff --git a/x b/x\n+change for ${id}\n`,
+    workers: async () => [
+      {
+        id: "claude-opus",
+        enabled: true,
+        tiers: ["deep"],
+        kind: "claude",
+        model: "opus",
+        health: null,
+      },
+    ],
     now: () => T,
   });
 }
@@ -59,6 +69,11 @@ beforeEach(() => {
 afterEach(() => app.close());
 
 describe("monitor API: reads", () => {
+  it("lists workers", async () => {
+    const res = await app.inject({ url: "/api/workers", headers: local });
+    expect(res.json()).toMatchObject([{ id: "claude-opus", kind: "claude", model: "opus" }]);
+  });
+
   it("reports health", async () => {
     const res = await app.inject({ url: "/api/health", headers: local });
     expect(res.statusCode).toBe(200);
@@ -146,23 +161,48 @@ describe("monitor API: writes", () => {
   const post = (url: string, payload?: object) =>
     app.inject({ method: "POST", url, headers: local, ...(payload ? { payload } : {}) });
 
+  const uiTask = {
+    title: "Redesign settings",
+    spec: "Make it clearer.",
+    acceptance_commands: ["pnpm test"],
+    labels: ["ui"],
+  };
+
   it("creates a routed, queued task and wakes the scheduler", async () => {
-    const res = await post("/api/tasks", {
-      title: "Redesign settings",
-      spec: "Make it clearer.",
-      acceptance_commands: ["pnpm test"],
-      labels: ["ui"],
-    });
+    const res = await post("/api/tasks", { ...uiTask, labels: ["docs"] });
     expect(res.statusCode).toBe(201);
     expect(res.json()).toMatchObject({
       status: "queued",
-      tier: "deep",
+      tier: "fast",
       tier_source: "heuristic",
-      worker: "claude-opus",
+      worker: "gemini",
     });
     expect(res.json().id).toMatch(/^t_[0-9a-z]{9}[0-9a-f]{8}$/);
     expect(store.list()).toHaveLength(1);
     expect(tick).toHaveBeenCalledOnce();
+  });
+
+  it("previews a route without creating anything, naming the Claude model", async () => {
+    const res = await post("/api/route", uiTask);
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({
+      tier: "deep",
+      tier_source: "heuristic",
+      worker: "claude-opus",
+      fallback_chain: [],
+      claude_model: "opus",
+    });
+    const cli = await post("/api/route", { ...uiTask, labels: [] });
+    expect(cli.json()).toMatchObject({ worker: "gemini", claude_model: null });
+    expect(store.list()).toHaveLength(0);
+  });
+
+  it("never queues a task on a Claude route", async () => {
+    const res = await post("/api/tasks", uiTask);
+    expect(res.statusCode).toBe(422);
+    expect(res.json().error).toMatch(/never runs itself.*model "opus"/);
+    expect(store.list()).toHaveLength(0);
+    expect(tick).not.toHaveBeenCalled();
   });
 
   it("rejects invalid input and unservable tiers with readable errors", async () => {
