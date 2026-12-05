@@ -3,7 +3,12 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { buildRunArgs, DockerExecutor, type DockerLimits } from "./docker-executor.js";
+import {
+  buildRunArgs,
+  DockerExecutor,
+  type DockerLimits,
+  wasOomKilled,
+} from "./docker-executor.js";
 
 const limits: DockerLimits = { image: "alpine:3.21", memMb: 256, cpus: 1 };
 
@@ -48,6 +53,20 @@ describe("buildRunArgs", () => {
     expect(custom[custom.indexOf("--network") + 1]).toBe("bridge");
     expect(custom[custom.indexOf("--pids-limit") + 1]).toBe("64");
     expect(custom[custom.indexOf("--user") + 1]).toBe("501:20");
+  });
+});
+
+describe("wasOomKilled", () => {
+  const base = { flagged: false, exitCode: 0, timedOut: false, aborted: false };
+  it.each([
+    ["Docker flagged it", { ...base, flagged: true, exitCode: null }, true],
+    ["a child was SIGKILLed that we didn't kill", { ...base, exitCode: 137 }, true],
+    ["we killed it on timeout", { ...base, exitCode: 137, timedOut: true }, false],
+    ["we killed it on abort", { ...base, exitCode: 137, aborted: true }, false],
+    ["an ordinary failure", { ...base, exitCode: 1 }, false],
+    ["success", base, false],
+  ])("%s → %s", (_label, run, expected) => {
+    expect(wasOomKilled(run)).toBe(expected);
   });
 });
 
@@ -119,10 +138,15 @@ describe.skipIf(!dockerUp)("DockerExecutor (integration)", () => {
     expect(left.trim()).toBe("");
   }, 60_000);
 
-  it("reports an out-of-memory kill", async () => {
+  it("reports an out-of-memory kill, including when the killed process is a child", async () => {
     const small = new DockerExecutor({ ...limits, memMb: 32, user });
     // tail buffers everything while waiting for a newline that never comes.
     const result = await small.exec("head -c 512m /dev/zero | tail", { cwd, timeoutMs: 30_000 });
     expect(result).toMatchObject({ oomKilled: true, exitCode: null });
+  }, 60_000);
+
+  it("does not report OOM for an ordinary non-zero exit", async () => {
+    const result = await executor.exec("exit 1", { cwd, timeoutMs: 30_000 });
+    expect(result).toMatchObject({ oomKilled: false, exitCode: 1 });
   }, 60_000);
 });
