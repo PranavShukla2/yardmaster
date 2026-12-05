@@ -86,6 +86,7 @@ export function attachEventStream(
     bus.on("task.transitioned", (payload) => send({ type: "task.transitioned", payload })),
     bus.on("task.log", (payload) => send({ type: "task.log", payload })),
     bus.on("task.resources", (payload) => send({ type: "task.resources", payload })),
+    bus.on("claude.hook", (payload) => send({ type: "claude.hook", payload })),
   ];
 
   return {

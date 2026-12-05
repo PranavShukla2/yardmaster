@@ -14,6 +14,18 @@ export type YardmasterEvents = {
   "task.log": { task_id: string; stream: "stdout" | "stderr" | "system"; line: string; at: string };
   /** A resource sample for a running task, for live meters. Sizes are in MiB. */
   "task.resources": { task_id: string; disk_mb: number; at: string };
+  /**
+   * A Claude Code hook event (e.g. SubagentStart), reduced to who did what. Prompts, tool
+   * inputs and responses are never kept.
+   */
+  "claude.hook": {
+    event: string;
+    session_id: string;
+    agent_id: string | null;
+    agent_type: string | null;
+    tool_name: string | null;
+    at: string;
+  };
 };
 
 /** The bus type shared by the store, runtime, monitor and MCP server. */
