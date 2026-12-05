@@ -4,7 +4,12 @@ export {
   type AcceptanceResult,
   runAcceptance,
 } from "./acceptance.js";
-export { buildRunArgs, DockerExecutor, type DockerLimits } from "./docker-executor.js";
+export {
+  buildRunArgs,
+  DockerExecutor,
+  type DockerLimits,
+  wasOomKilled,
+} from "./docker-executor.js";
 export {
   type CommandExecutor,
   type ExecOptions,

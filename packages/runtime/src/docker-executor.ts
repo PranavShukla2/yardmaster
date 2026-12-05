@@ -68,6 +68,22 @@ export function buildRunArgs(
   return args;
 }
 
+/**
+ * Decides whether a container run ended in an out-of-memory kill. Docker only reliably sets
+ * State.OOMKilled when the container's main process dies. When the kernel kills a child (e.g.
+ * `tail` under `sh`), the shell exits 137 = 128 + SIGKILL. If Yardmaster didn't send that kill
+ * (no timeout or abort), then in a memory-capped container with no capabilities it is almost
+ * always the OOM killer.
+ */
+export function wasOomKilled(run: {
+  flagged: boolean;
+  exitCode: number | null;
+  timedOut: boolean;
+  aborted: boolean;
+}): boolean {
+  return run.flagged || (run.exitCode === 137 && !run.timedOut && !run.aborted);
+}
+
 function docker(args: readonly string[]): Promise<string> {
   return new Promise((resolve, reject) => {
     execFile("docker", args, (error, stdout, stderr) => {
@@ -132,10 +148,11 @@ export class DockerExecutor implements CommandExecutor {
       child.on("close", async (code) => {
         clearTimeout(timeout);
         options.signal?.removeEventListener("abort", onAbort);
-        const oomKilled =
+        const flagged =
           (
             await docker(["inspect", "--format", "{{.State.OOMKilled}}", name]).catch(() => "")
           ).trim() === "true";
+        const oomKilled = wasOomKilled({ flagged, exitCode: code, timedOut, aborted });
         await docker(["rm", "--force", name]).catch(() => {
           // Never created (e.g. image pull failed); nothing to remove.
         });
