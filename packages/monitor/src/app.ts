@@ -11,6 +11,7 @@ import {
   TaskNotFoundError,
   type TaskStore,
 } from "@yardmaster/core";
+import { IntegrationError, type IntegrationResult } from "@yardmaster/runtime";
 import Fastify, { type FastifyInstance } from "fastify";
 import { ZodError, z } from "zod";
 import { refuseReason } from "./request-guard.js";
@@ -26,6 +27,11 @@ export interface AppDeps {
   requeueOrFail: (taskId: string) => Task;
   /** The task branch's redacted diff against its base. */
   diff: (taskId: string) => Promise<string>;
+  /**
+   * Merges a reviewed task's branch into config.integration_branch (mergeIntoIntegration) and
+   * cleans up its worktree once merged.
+   */
+  accept: (task: Task) => Promise<IntegrationResult>;
   /** Every configured worker with its health (workerStatuses). */
   workers: () => Promise<WorkerStatus[]>;
   now?: () => string;
@@ -63,7 +69,7 @@ export function createApp(deps: AppDeps): FastifyInstance {
     }
     if (error instanceof TaskNotFoundError) return reply.code(404).send({ error: error.message });
     if (error instanceof NoWorkerError) return reply.code(422).send({ error: error.message });
-    if (error instanceof IllegalTransitionError) {
+    if (error instanceof IllegalTransitionError || error instanceof IntegrationError) {
       return reply.code(409).send({ error: error.message });
     }
     const status = (error as { statusCode?: number }).statusCode;
@@ -125,6 +131,27 @@ export function createApp(deps: AppDeps): FastifyInstance {
     const next = deps.requeueOrFail(id);
     deps.scheduler.tick();
     return next;
+  });
+
+  app.post("/api/tasks/:id/accept", async (request, reply) => {
+    const { id } = TaskParams.parse(request.params);
+    const task = deps.store.require(id);
+    if (task.status !== "needs_review") {
+      return reply.code(409).send({
+        error: `Task ${id} is "${task.status}"; only a task waiting for review can be accepted.`,
+      });
+    }
+    const branch = deps.config.integration_branch;
+    const result = await deps.accept(task);
+    if (!result.merged) {
+      return reply.code(409).send({
+        error: `Task ${id} conflicts with "${branch}" in: ${result.conflicts.join(", ")}. Nothing was merged. Reject it with feedback to rebuild on top of "${branch}", or merge it by hand.`,
+      });
+    }
+    deps.store.update(id, {
+      result_summary: `Merged into "${branch}" as ${result.commit.slice(0, 12)}.`,
+    });
+    return deps.store.transition(id, "accepted");
   });
 
   app.get("/api/tasks/:id/diff", async (request, reply) => {
