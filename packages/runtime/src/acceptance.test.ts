@@ -103,6 +103,23 @@ describe("runAcceptance", () => {
     }
   });
 
+  it("explains an out-of-memory kill", async () => {
+    const oom: CommandExecutor = {
+      isolation: "container",
+      exec: async () => ({
+        exitCode: null,
+        signal: "SIGKILL",
+        timedOut: false,
+        aborted: false,
+        oomKilled: true,
+        durationMs: 5,
+      }),
+    };
+    const result = await runAcceptance(oom, { ...base, cwd, commands: ["pnpm test"] });
+    expect(result.results[0]?.oomKilled).toBe(true);
+    expect(result.feedback).toMatch(/`pnpm test` ran out of memory \(raise budgets\.mem_mb/);
+  });
+
   it("stops when aborted", async () => {
     const controller = new AbortController();
     setTimeout(() => controller.abort(), 100);
