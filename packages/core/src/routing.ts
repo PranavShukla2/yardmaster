@@ -1,6 +1,7 @@
+import { randomBytes } from "node:crypto";
 import type { Config } from "./config.js";
 import type { NewTaskInput } from "./new-task.js";
-import { TIERS, type Tier, type TierSource } from "./task.js";
+import { type Task, TaskSchema, TIERS, type Tier, type TierSource } from "./task.js";
 
 /**
  * Built-in label hints, used only when no config rule matches. Work that is easy to get subtly
@@ -90,4 +91,69 @@ export function nextEscalation(
     if (route) return { tier, ...route };
   }
   return null;
+}
+
+/** Thrown when no configured worker can take a new task. The message says what to change. */
+export class NoWorkerError extends Error {
+  override readonly name = "NoWorkerError";
+}
+
+/** A new task id: time-ordered, random-suffixed, and inside TaskIdSchema's safe charset. */
+export function generateTaskId(nowMs: number = Date.now()): string {
+  // Zero-padded so ids sort by creation time as plain strings (9 base-36 digits last past 5000 AD).
+  return `t_${nowMs.toString(36).padStart(9, "0")}${randomBytes(4).toString("hex")}`;
+}
+
+/**
+ * Turns what a caller asked for into a complete queued task: tier from resolveTier, worker
+ * from the caller or selectWorker, budgets as config defaults with the caller's overrides.
+ */
+export function resolveNewTask(
+  input: NewTaskInput,
+  config: Config,
+  ids: { id: string; now: string },
+): Task {
+  const { tier, tier_source } = resolveTier(input, config.tier_policy);
+  let worker: string;
+  let fallback_chain: string[];
+  if (input.worker) {
+    const configured = config.workers.find((w) => w.id === input.worker);
+    if (!configured?.enabled) {
+      throw new NoWorkerError(
+        `Worker "${input.worker}" is not an enabled worker in yardmaster.config.json; add it to workers or pick another.`,
+      );
+    }
+    worker = input.worker;
+    fallback_chain =
+      input.fallback_chain ?? config.default_fallback_chain.filter((id) => id !== worker);
+  } else {
+    const route = selectWorker(tier, config.workers);
+    if (!route) {
+      throw new NoWorkerError(
+        `No enabled worker serves the "${tier}" tier or above; add one to workers in yardmaster.config.json.`,
+      );
+    }
+    worker = route.worker;
+    fallback_chain = input.fallback_chain ?? route.fallback_chain;
+  }
+  return TaskSchema.parse({
+    id: ids.id,
+    title: input.title,
+    spec: input.spec,
+    acceptance_commands: input.acceptance_commands,
+    tier,
+    tier_source,
+    worker,
+    fallback_chain,
+    status: "queued",
+    branch: null,
+    worktree_path: null,
+    budgets: { ...config.default_budgets, ...input.budgets },
+    attempts: 0,
+    feedback: [],
+    result_summary: null,
+    diff_stats: null,
+    created_at: ids.now,
+    updated_at: ids.now,
+  });
 }
