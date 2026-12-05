@@ -4,6 +4,7 @@ export {
   type AcceptanceResult,
   runAcceptance,
 } from "./acceptance.js";
+export { abortedByCap, CapExceeded, directorySizeBytes } from "./caps.js";
 export {
   buildRunArgs,
   DockerExecutor,
