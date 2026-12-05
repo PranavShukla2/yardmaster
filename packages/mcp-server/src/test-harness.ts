@@ -1,6 +1,13 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { type Config, openDatabase, parseConfig, TaskStore } from "@yardmaster/core";
+import {
+  BudgetsSchema,
+  type Config,
+  openDatabase,
+  parseConfig,
+  type Task,
+  TaskStore,
+} from "@yardmaster/core";
 import { type AppDeps, createApp } from "@yardmaster/monitor";
 import { MonitorClient } from "./monitor-client.js";
 import { createServer } from "./server.js";
@@ -59,4 +66,40 @@ export async function callTool(client: Client, name: string, args: Record<string
   const result = await client.callTool({ name, arguments: args });
   const content = result.content as Array<{ type: string; text?: string }>;
   return { text: content.map((c) => c.text ?? "").join("\n"), isError: result.isError === true };
+}
+
+const T = "2026-12-05T10:00:00.000Z";
+
+/** Inserts a queued task on gemini (standard tier, 2 retries), with any overrides. */
+export function addTask(store: TaskStore, id: string, overrides: Partial<Task> = {}): Task {
+  return store.insert({
+    id,
+    title: `Task ${id}`,
+    spec: "s",
+    acceptance_commands: ["pnpm test"],
+    tier: "standard",
+    tier_source: "policy",
+    worker: "gemini",
+    fallback_chain: ["opencode"],
+    status: "queued",
+    branch: null,
+    worktree_path: null,
+    budgets: BudgetsSchema.parse({ max_retries: 2 }),
+    attempts: 0,
+    feedback: [],
+    result_summary: null,
+    diff_stats: null,
+    created_at: T,
+    updated_at: T,
+    ...overrides,
+  });
+}
+
+/** Moves a task to needs_review through legal transitions, with a branch and diff stats. */
+export function moveToReview(store: TaskStore, id: string): void {
+  store.update(id, {
+    branch: `yardmaster/${id}`,
+    diff_stats: { files_changed: 2, insertions: 10, deletions: 3 },
+  });
+  for (const s of ["running", "verifying", "needs_review"] as const) store.transition(id, s);
 }

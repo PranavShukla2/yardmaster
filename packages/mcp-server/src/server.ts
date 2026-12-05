@@ -8,6 +8,7 @@ import {
 } from "@yardmaster/core";
 import type { MonitorClient } from "./monitor-client.js";
 import { respond } from "./respond.js";
+import { registerReviewTools } from "./review-tools.js";
 import { registerTaskTools } from "./task-tools.js";
 
 /** Reported to Claude Code during the MCP handshake. */
@@ -92,6 +93,7 @@ export function createServer(monitor: MonitorClient): McpServer {
   );
 
   registerTaskTools(server, monitor);
+  registerReviewTools(server, monitor);
   return server;
 }
 

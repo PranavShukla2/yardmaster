@@ -1,44 +1,13 @@
-import { BudgetsSchema, type Task } from "@yardmaster/core";
+import type { Task } from "@yardmaster/core";
 import { afterEach, describe, expect, it } from "vitest";
 import { MAX_DIFF_CHARS } from "./task-tools.js";
-import { startHarness } from "./test-harness.js";
+import { addTask, moveToReview, startHarness } from "./test-harness.js";
 
 let h: Awaited<ReturnType<typeof startHarness>>;
 afterEach(() => h?.close());
 
-const T = "2026-12-05T10:00:00.000Z";
-function add(id: string, overrides: Partial<Task> = {}) {
-  return h.store.insert({
-    id,
-    title: `Task ${id}`,
-    spec: "s",
-    acceptance_commands: ["pnpm test"],
-    tier: "standard",
-    tier_source: "policy",
-    worker: "gemini",
-    fallback_chain: ["opencode"],
-    status: "queued",
-    branch: null,
-    worktree_path: null,
-    budgets: BudgetsSchema.parse({ max_retries: 2 }),
-    attempts: 0,
-    feedback: [],
-    result_summary: null,
-    diff_stats: null,
-    created_at: T,
-    updated_at: T,
-    ...overrides,
-  });
-}
-
-/** Moves a task to needs_review through legal transitions, with a branch and diff stats. */
-function toReview(id: string) {
-  h.store.update(id, {
-    branch: `yardmaster/${id}`,
-    diff_stats: { files_changed: 2, insertions: 10, deletions: 3 },
-  });
-  for (const s of ["running", "verifying", "needs_review"] as const) h.store.transition(id, s);
-}
+const add = (id: string, overrides: Partial<Task> = {}) => addTask(h.store, id, overrides);
+const toReview = (id: string) => moveToReview(h.store, id);
 
 describe("task_status", () => {
   it("lists unfinished tasks when no id is given", async () => {
