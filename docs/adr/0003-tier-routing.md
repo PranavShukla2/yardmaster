@@ -1,6 +1,6 @@
 # 0003. Tier routing
 
-- Status: accepted for tier and worker selection; **escalation open** (needs maintainer decision)
+- Status: accepted (escalation decided by the maintainer on 2026-12-05: option A)
 - Date: 2026-12-05
 - Issue: #5
 
@@ -23,7 +23,7 @@ The user can choose a tier; otherwise Yardmaster decides in plain code, never wi
    the route. Claude Code launches a `.claude/agents/*` subagent with the matching `model:`
    (CLAUDE.md §2.1–2.2).
 
-## Open question: escalation and retries
+## Escalation and retries (decided: A)
 
 With today's state machine, `rejected → queued` is refused once `attempts >= max_retries`. With
 the defaults (`max_retries: 2`, `escalate_after_failures: 2`), a task runs out of retries at the
@@ -37,4 +37,7 @@ moment it should escalate, so it never reaches the deep tier. Options:
 - **C. Escalate instead of the last retry.** When retries run out and a higher tier exists,
   escalate once instead of failing. Smaller change than A, but only one escalation step.
 
-CLAUDE.md requires maintainer sign-off on state machine changes, so this waits for a decision.
+The maintainer chose **A**. The task runner escalates after a rejection when the current tier
+has had `tier_policy.escalate_after_failures` failed attempts or has no retries left, and a
+higher tier has a worker. Otherwise it retries on the same tier while retries remain, and fails
+once the top available tier is also out of retries.

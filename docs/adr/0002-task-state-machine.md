@@ -25,8 +25,12 @@ every edge. The table in `packages/core/src/state-machine.ts` has to decide them
 4. **Terminal statuses:** `accepted`, `failed`, `cap_exceeded`, `cancelled`. Hitting a resource
    cap is a signal to re-plan (smaller task, bigger budget), so it is not retried automatically.
 5. **Every non-terminal status can be `cancelled`.**
-6. **Tier escalation (#5) is not a status.** It will change `tier`/`worker` on the
-   `rejected → queued` move rather than add new states.
+6. **Tier escalation (#5) is not a status.** It rides on `rejected → queued` via an
+   `escalation` option that sets a strictly higher tier, its worker and chain, and resets
+   `attempts`. Retries are counted per tier (ADR 0003), so this move is allowed even when the
+   current tier's retries are used up.
+7. **Feedback is numbered across the task's life** (`feedback.length + 1`), not by `attempts`,
+   which restarts at 0 after an escalation.
 
 ## Consequences
 

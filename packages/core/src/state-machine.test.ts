@@ -121,12 +121,18 @@ describe("transition", () => {
       ).toThrow(/needs feedback/);
     });
 
-    it("records feedback against the current attempt", () => {
-      const after = transition(task("verifying", { attempts: 1 }), "rejected", {
-        now: T1,
-        feedback: { source: "acceptance", message: "pnpm test exited 1" },
-      });
+    it("numbers feedback across the task's life, not by the per-tier attempt count", () => {
+      const earlier = { attempt: 1, source: "reviewer" as const, message: "first", created_at: T0 };
+      const after = transition(
+        task("verifying", { attempts: 0, feedback: [earlier] }),
+        "rejected",
+        {
+          now: T1,
+          feedback: { source: "acceptance", message: "pnpm test exited 1" },
+        },
+      );
       expect(after.feedback).toEqual([
+        earlier,
         { attempt: 2, source: "acceptance", message: "pnpm test exited 1", created_at: T1 },
       ]);
     });
@@ -143,6 +149,46 @@ describe("transition", () => {
       );
       expect(transition(task("rejected", { attempts: 2 }), "failed", { now: T1 }).status).toBe(
         "failed",
+      );
+    });
+  });
+
+  describe("rejected → queued with escalation", () => {
+    const up = { tier: "deep" as const, worker: "claude-opus", fallback_chain: [] };
+
+    it("moves to the higher tier and worker and resets attempts, even with retries used up", () => {
+      const after = transition(task("rejected", { attempts: 2 }), "queued", {
+        now: T1,
+        escalation: up,
+      });
+      expect(after).toMatchObject({
+        status: "queued",
+        tier: "deep",
+        tier_source: "escalation",
+        worker: "claude-opus",
+        fallback_chain: [],
+        attempts: 0,
+      });
+    });
+
+    it("refuses a same or lower tier", () => {
+      expect(() =>
+        transition(task("rejected"), "queued", {
+          now: T1,
+          escalation: { ...up, tier: "standard" },
+        }),
+      ).toThrow(/escalation must go up from "standard", not to "standard"/);
+      expect(() =>
+        transition(task("rejected"), "queued", { now: T1, escalation: { ...up, tier: "fast" } }),
+      ).toThrow(IllegalTransitionError);
+    });
+
+    it("is only allowed on rejected → queued", () => {
+      expect(() =>
+        transition(task("quota_exhausted"), "queued", { now: T1, escalation: up }),
+      ).toThrow(/only a rejected task can escalate/);
+      expect(() => transition(task("rejected"), "failed", { now: T1, escalation: up })).toThrow(
+        /only a rejected task can escalate/,
       );
     });
   });
