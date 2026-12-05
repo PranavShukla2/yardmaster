@@ -20,7 +20,14 @@ describe("tool listing", () => {
   it("exposes the tools with their input schemas", async () => {
     const { tools } = await h.client.listTools();
     const names = tools.map((t) => t.name);
-    expect(names).toEqual(["list_workers", "delegate_task", "task_status", "task_diff"]);
+    expect(names).toEqual([
+      "list_workers",
+      "delegate_task",
+      "task_status",
+      "task_diff",
+      "accept_task",
+      "reject_task",
+    ]);
     const delegate = tools.find((t) => t.name === "delegate_task");
     expect(delegate?.inputSchema.required).toEqual(
       expect.arrayContaining(["title", "spec", "acceptance_commands"]),

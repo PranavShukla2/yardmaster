@@ -51,6 +51,9 @@ importers:
       '@yardmaster/monitor':
         specifier: workspace:*
         version: link:../monitor
+      '@yardmaster/runtime':
+        specifier: workspace:*
+        version: link:../runtime
 
   packages/monitor:
     dependencies:
