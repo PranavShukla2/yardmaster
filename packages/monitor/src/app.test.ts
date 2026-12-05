@@ -1,6 +1,6 @@
-import { BudgetsSchema, openDatabase, parseConfig, TaskStore } from "@yardmaster/core";
+import { BudgetsSchema, type Config, openDatabase, parseConfig, TaskStore } from "@yardmaster/core";
 import type { FastifyInstance } from "fastify";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "./app.js";
 
 const T = "2026-12-05T10:00:00.000Z";
@@ -31,9 +31,30 @@ function add(id: string, created_at = T) {
   });
 }
 
+const workersConfig = parseConfig({
+  version: 1,
+  workers: [
+    { id: "gemini", tiers: ["fast", "standard"] },
+    { id: "claude-opus", tiers: ["deep"] },
+  ],
+});
+const tick = vi.fn();
+
+function makeApp(config: Config = workersConfig): FastifyInstance {
+  return createApp({
+    store,
+    config,
+    scheduler: { tick, cancel: async (id) => store.transition(id, "cancelled") },
+    requeueOrFail: (id) => store.transition(id, "queued"),
+    diff: async (id) => `diff --git a/x b/x\n+change for ${id}\n`,
+    now: () => T,
+  });
+}
+
 beforeEach(() => {
   store = new TaskStore(openDatabase(":memory:"));
-  app = createApp({ store, config: parseConfig({ version: 1 }) });
+  tick.mockClear();
+  app = makeApp();
 });
 afterEach(() => app.close());
 
@@ -112,12 +133,79 @@ describe("monitor API: request origin checks", () => {
   });
 
   it("skips the checks when monitor.allow_remote is set", async () => {
-    const remote = createApp({
-      store,
-      config: parseConfig({ version: 1, monitor: { host: "0.0.0.0", allow_remote: true } }),
-    });
+    const remote = makeApp(
+      parseConfig({ version: 1, monitor: { host: "0.0.0.0", allow_remote: true } }),
+    );
     const res = await remote.inject({ url: "/api/health", headers: { host: "my-mac.lan:4317" } });
     expect(res.statusCode).toBe(200);
     await remote.close();
+  });
+});
+
+describe("monitor API: writes", () => {
+  const post = (url: string, payload?: object) =>
+    app.inject({ method: "POST", url, headers: local, ...(payload ? { payload } : {}) });
+
+  it("creates a routed, queued task and wakes the scheduler", async () => {
+    const res = await post("/api/tasks", {
+      title: "Redesign settings",
+      spec: "Make it clearer.",
+      acceptance_commands: ["pnpm test"],
+      labels: ["ui"],
+    });
+    expect(res.statusCode).toBe(201);
+    expect(res.json()).toMatchObject({
+      status: "queued",
+      tier: "deep",
+      tier_source: "heuristic",
+      worker: "claude-opus",
+    });
+    expect(res.json().id).toMatch(/^t_[0-9a-z]{9}[0-9a-f]{8}$/);
+    expect(store.list()).toHaveLength(1);
+    expect(tick).toHaveBeenCalledOnce();
+  });
+
+  it("rejects invalid input and unservable tiers with readable errors", async () => {
+    const bad = await post("/api/tasks", { title: "x", spec: "y", acceptance_commands: [] });
+    expect(bad.statusCode).toBe(400);
+    expect(bad.json().error).toMatch(/at least one acceptance command/);
+    app = makeApp(parseConfig({ version: 1 }));
+    const none = await post("/api/tasks", { title: "x", spec: "y", acceptance_commands: ["true"] });
+    expect(none.statusCode).toBe(422);
+    expect(none.json().error).toMatch(/No enabled worker/);
+  });
+
+  it("cancels through the scheduler", async () => {
+    add("a");
+    expect((await post("/api/tasks/a/cancel")).json().status).toBe("cancelled");
+    expect((await post("/api/tasks/a/cancel")).statusCode).toBe(409);
+  });
+
+  it("rejects a task in review with reviewer feedback and re-queues it", async () => {
+    add("a");
+    for (const s of ["running", "verifying", "needs_review"] as const) store.transition("a", s);
+    const res = await post("/api/tasks/a/reject", { message: "Use the shared helper." });
+    expect(res.json()).toMatchObject({ status: "queued" });
+    expect(store.require("a").feedback).toMatchObject([
+      { source: "reviewer", message: "Use the shared helper." },
+    ]);
+    expect(tick).toHaveBeenCalled();
+  });
+
+  it("only rejects tasks waiting for review, and requires a message", async () => {
+    add("a");
+    const early = await post("/api/tasks/a/reject", { message: "no" });
+    expect(early.statusCode).toBe(409);
+    expect(early.json().error).toMatch(/only a task waiting for review/);
+    expect((await post("/api/tasks/a/reject", { message: " " })).statusCode).toBe(400);
+  });
+
+  it("serves the diff once work has started", async () => {
+    add("a");
+    expect((await app.inject({ url: "/api/tasks/a/diff", headers: local })).statusCode).toBe(409);
+    store.update("a", { branch: "yardmaster/a" });
+    const res = await app.inject({ url: "/api/tasks/a/diff", headers: local });
+    expect(res.headers["content-type"]).toMatch(/^text\/x-diff/);
+    expect(res.body).toContain("+change for a");
   });
 });

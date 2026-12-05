@@ -41,6 +41,9 @@ importers:
       '@yardmaster/core':
         specifier: workspace:*
         version: link:../core
+      '@yardmaster/runtime':
+        specifier: workspace:*
+        version: link:../runtime
       fastify:
         specifier: ^5.12.8
         version: 5.12.8
