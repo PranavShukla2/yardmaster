@@ -1,2 +1,9 @@
+export {
+  type CommandExecutor,
+  type ExecOptions,
+  type ExecResult,
+  HostExecutor,
+  safeEnv,
+} from "./executor.js";
 export { GitError, git, gitSucceeds } from "./git.js";
 export { branchFor, type Worktree, WorktreeManager } from "./worktree-manager.js";
