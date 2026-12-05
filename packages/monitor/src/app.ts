@@ -10,10 +10,12 @@ import {
   type Task,
   TaskNotFoundError,
   type TaskStore,
+  type YardmasterBus,
 } from "@yardmaster/core";
 import { IntegrationError, type IntegrationResult } from "@yardmaster/runtime";
 import Fastify, { type FastifyInstance } from "fastify";
 import { ZodError, z } from "zod";
+import { registerClaudeHooks } from "./claude-hooks.js";
 import { refuseReason } from "./request-guard.js";
 import type { WorkerStatus } from "./workers.js";
 
@@ -34,6 +36,8 @@ export interface AppDeps {
   accept: (task: Task) => Promise<IntegrationResult>;
   /** Every configured worker with its health (workerStatuses). */
   workers: () => Promise<WorkerStatus[]>;
+  /** Where Claude Code hook events are republished. */
+  bus?: YardmasterBus;
   now?: () => string;
 }
 
@@ -81,6 +85,7 @@ export function createApp(deps: AppDeps): FastifyInstance {
   });
 
   app.get("/api/health", async () => ({ ok: true }));
+  registerClaudeHooks(app, deps.bus, deps.now);
 
   app.get("/api/tasks", async (request) => {
     const { status } = TaskListQuery.parse(request.query);

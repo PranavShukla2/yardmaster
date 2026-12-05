@@ -1,4 +1,5 @@
 export { type AppDeps, createApp } from "./app.js";
+export { CLAUDE_HOOKS_PATH } from "./claude-hooks.js";
 export { DiskWatcher, type DiskWatcherOptions } from "./disk-watcher.js";
 export {
   attachEventStream,
