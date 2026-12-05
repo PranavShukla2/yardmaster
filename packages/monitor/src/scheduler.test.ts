@@ -206,6 +206,27 @@ describe("Scheduler", () => {
     errors.mockRestore();
   });
 
+  it("abort() stops a running attempt with the given reason", async () => {
+    add("long");
+    const reasons: unknown[] = [];
+    const inner = fakeRunner(10_000);
+    const runner: AttemptRunner = {
+      runAttempt: (id, signal) => {
+        signal.addEventListener("abort", () => reasons.push(signal.reason), { once: true });
+        return inner.runAttempt(id, signal);
+      },
+    };
+    scheduler = new Scheduler({ store, runner, concurrency: 1, pollMs: 10 });
+    scheduler.start();
+    await vi.waitFor(() => expect(scheduler?.running).toEqual(["long"]));
+    const reason = new Error("over the disk cap");
+    expect(scheduler.abort("long", reason)).toBe(true);
+    expect(scheduler.abort("long", reason)).toBe(false);
+    expect(scheduler.abort("missing", reason)).toBe(false);
+    await vi.waitFor(() => expect(scheduler?.running).toEqual([]));
+    expect(reasons).toEqual([reason]);
+  });
+
   it("stop() aborts running attempts and waits for them", async () => {
     add("long");
     scheduler = new Scheduler({ store, runner: fakeRunner(10_000), concurrency: 1, pollMs: 10 });

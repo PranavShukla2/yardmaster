@@ -85,6 +85,17 @@ export class Scheduler {
     return this.#opts.store.transition(taskId, "cancelled");
   }
 
+  /**
+   * Aborts a running attempt with `reason` (e.g. a CapExceeded) without waiting for it to
+   * settle. Returns false when the task has no attempt in progress.
+   */
+  abort(taskId: string, reason: unknown): boolean {
+    const active = this.#active.get(taskId);
+    if (!active || active.controller.signal.aborted) return false;
+    active.controller.abort(reason);
+    return true;
+  }
+
   /** Ids of tasks with an attempt in progress. */
   get running(): string[] {
     return [...this.#active.keys()];

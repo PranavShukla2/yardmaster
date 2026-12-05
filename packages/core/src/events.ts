@@ -12,6 +12,8 @@ export type YardmasterEvents = {
   "task.transitioned": { task: Task; from: TaskStatus };
   /** One line of worker or acceptance-command output, already redacted. */
   "task.log": { task_id: string; stream: "stdout" | "stderr" | "system"; line: string; at: string };
+  /** A resource sample for a running task, for live meters. Sizes are in MiB. */
+  "task.resources": { task_id: string; disk_mb: number; at: string };
 };
 
 /** The bus type shared by the store, runtime, monitor and MCP server. */
