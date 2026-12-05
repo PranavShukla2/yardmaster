@@ -71,3 +71,23 @@ export function selectWorker(
   const [first, ...rest] = [...exact, ...higher].map((w) => w.id);
   return first === undefined ? null : { worker: first, fallback_chain: rest };
 }
+
+/**
+ * The tier a failing task should move up to: the nearest higher tier with an enabled worker,
+ * plus that worker and its fallback chain. Returns null at the top, or when no higher tier is
+ * served, so the caller retries on the same tier or fails.
+ */
+export function nextEscalation(
+  current: Tier,
+  workers: Config["workers"],
+): { tier: Tier; worker: string; fallback_chain: string[] } | null {
+  for (const tier of TIERS.slice(rank(current) + 1)) {
+    // Only workers that actually list this tier: a higher-tier fallback is selectWorker's job.
+    const route = selectWorker(
+      tier,
+      workers.filter((w) => w.tiers.includes(tier)),
+    );
+    if (route) return { tier, ...route };
+  }
+  return null;
+}

@@ -10,7 +10,13 @@ export { EventBus, type EventMap, type Handler, type HandlerErrorReporter } from
 export type { YardmasterBus, YardmasterEvents } from "./events.js";
 export { type NewTaskInput, NewTaskInputSchema } from "./new-task.js";
 export { REDACTED, redact } from "./redact.js";
-export { HEURISTIC_LABEL_TIERS, LONG_SPEC_CHARS, resolveTier, selectWorker } from "./routing.js";
+export {
+  HEURISTIC_LABEL_TIERS,
+  LONG_SPEC_CHARS,
+  nextEscalation,
+  resolveTier,
+  selectWorker,
+} from "./routing.js";
 export {
   canTransition,
   IllegalTransitionError,
