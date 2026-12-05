@@ -28,10 +28,13 @@ engineer** and delegate work to other AI coding CLIs (Gemini CLI, OpenCode, Code
 | Feature | Status |
 | --- | --- |
 | Monorepo, strict TypeScript, lint/test/CI gate | ✅ |
-| Task model + config schema, guarded state machine, SQLite store, event bus (library only, nothing runs it yet) | ✅ |
-| Worktree manager, Docker runner with caps | 📋 M2 |
-| Adapters: Gemini, OpenCode, Codex | 📋 M2 |
-| Quota fallback chain, tier routing | 📋 M2 |
+| Task model + config schema, guarded state machine, SQLite store, event bus (library only) | ✅ |
+| Worktree manager, Docker runner with caps, acceptance runner, secret redaction (library only) | ✅ |
+| Task runner: one attempt end-to-end, verified against the fake adapter | ✅ |
+| Adapters: Gemini, OpenCode, Codex | 📋 M2 (needs each CLI installed to verify flags) |
+| Quota detection + fallback chain | ✅ (tested with the fake adapter only) |
+| Tier routing: tier + worker selection | ✅ |
+| Tier escalation to Opus after failures | 📋 (design decision pending, ADR 0003) |
 | MCP server for Claude Code | 📋 M3 |
 | Monitor daemon, Claude Code hooks | 📋 M4 |
 | Web dashboard | 📋 M5 |
