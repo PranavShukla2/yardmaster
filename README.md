@@ -44,6 +44,8 @@ engineer** and delegate work to other AI coding CLIs (Gemini CLI, OpenCode, Code
 
 Verified CLI versions per adapter will be listed here once adapters exist.
 
+To connect Claude Code to Yardmaster and see a worked example, read [docs/mcp-server.md](docs/mcp-server.md).
+
 ## Compliance by design
 
 - Claude is used **only through the official Claude Code client**. Yardmaster never reads,

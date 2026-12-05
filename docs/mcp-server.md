@@ -1,0 +1,130 @@
+# Using Yardmaster from Claude Code (MCP server)
+
+Yardmaster gives Claude Code six MCP tools for delegating work to other AI coding CLIs and
+reviewing the results. The MCP server holds no state of its own. Every tool call is a request to
+the **monitor daemon**, which owns the task queue and runs the tasks
+([ADR 0004](adr/0004-tasks-run-in-the-monitor.md)). Delegated work therefore keeps running after
+you close Claude Code.
+
+> **Status: 🧪 experimental.** The tools work against the monitor's API and are covered by tests.
+> But `yardmaster up`, the command that starts the monitor, is still planned (M6). Until it ships,
+> every tool answers "Can't reach the Yardmaster monitor". The real worker adapters (Gemini,
+> OpenCode, Codex) are also still planned. See the feature table in the [README](../README.md).
+
+## Register the server
+
+Build the workspace first. The server runs from `packages/mcp-server/dist/main.js`.
+
+```sh
+pnpm install
+pnpm build
+```
+
+Then add the server to Claude Code. Checked against Claude Code 2.1.291 with
+`claude mcp add --help`.
+
+```sh
+# Just for you, in this project (the default "local" scope):
+claude mcp add yardmaster -- node "$PWD/packages/mcp-server/dist/main.js"
+
+# Shared with everyone who clones the repo (writes .mcp.json):
+claude mcp add --scope project yardmaster -- node "$PWD/packages/mcp-server/dist/main.js"
+```
+
+The server talks to the monitor at `http://127.0.0.1:4317`, which matches the config's default
+`monitor.port`. If your monitor runs elsewhere, pass its address:
+
+```sh
+claude mcp add yardmaster -e YARDMASTER_MONITOR_URL=http://127.0.0.1:5000 \
+  -- node "$PWD/packages/mcp-server/dist/main.js"
+```
+
+Check it with `claude mcp list`, or run `/mcp` inside a session.
+
+## Tools
+
+| Tool | What it does |
+| --- | --- |
+| `list_workers` | Lists configured workers. CLI workers show install and login health; Claude routes show their subagent model. Each shows the tiers it serves. |
+| `delegate_task` | Creates a task from a title, spec, acceptance commands and optional `tier`, `labels`, `worker`, `fallback_chain` and `budgets`. Replies with the task id, tier, worker and why that tier was chosen. |
+| `task_status` | Without an id, lists unfinished tasks. With one, shows status, tier, retries used, branch, diff size, feedback, history and the next step. |
+| `task_diff` | The task's diff against its base, with secrets redacted. Cut at 60,000 characters. |
+| `accept_task` | Merges a task waiting for review into the integration branch (`integration_branch`, default `yardmaster-integration`). No working tree is touched. On a conflict nothing is merged. |
+| `reject_task` | Sends feedback to the worker. Yardmaster then retries, escalates to a higher tier, or fails the task when no retries are left. |
+
+### How a task is routed
+
+Yardmaster picks a tier in this order: the `tier` you pass, then `tier_policy.rules` from the
+config, then built-in label heuristics (`ui`, `design`, `architecture`, … go deep; `docs`,
+`typo`, … go fast), then the default tier. It then picks the first enabled worker for that tier
+([ADR 0003](adr/0003-tier-routing.md)).
+
+### Claude routes
+
+`claude-sonnet` and `claude-opus` are worker ids like any other, but Yardmaster never runs them.
+Claude subscription access goes only through Claude Code itself
+([CLAUDE.md §2](../CLAUDE.md#2-non-negotiable-rules-compliance--safety)). When `delegate_task`
+routes to one, nothing is queued. The reply names the model, and Claude Code runs the task in
+its own subagent. Today, a task that *escalates* onto a Claude route after rejections stops with
+the same instruction. A smoother hand-off is still an open design question.
+
+## A worked example
+
+This is an illustration of the intended flow, not a recording; the tool replies match the
+current implementation. Assume a config with `gemini` (fast, standard), `opencode` (standard)
+and `claude-opus` (deep).
+
+> **You:** Have a cheaper model fix the broken links in docs/, and verify with the link checker.
+
+Claude calls `delegate_task`:
+
+```json
+{
+  "title": "Fix broken links in docs/",
+  "spec": "Several links in docs/*.md point to moved files. Update them.",
+  "acceptance_commands": ["pnpm lint:links"],
+  "labels": ["docs"]
+}
+```
+
+```text
+Delegated as task t_0miyq2k3a1b2c3d4e to "gemini" (tier fast, chosen by heuristic; falls back to opencode, claude-opus).
+It runs in its own worktree and is verified with: pnpm lint:links.
+Check on it with task_status("t_0miyq2k3a1b2c3d4e").
+```
+
+Later, `task_status` shows `needs_review`. Claude reads the change with `task_diff`, spots a link
+that now points to the wrong section, and calls `reject_task`:
+
+```text
+Rejected t_0miyq2k3a1b2c3d4e. It retries on "gemini" with your feedback (retry 1 of 2 on the fast tier).
+```
+
+The next attempt passes review, and `accept_task` merges it:
+
+```text
+Accepted t_0miyq2k3a1b2c3d4e. Merged into "yardmaster-integration" as 4f2a9c1d7e3b.
+```
+
+You review `yardmaster-integration` and merge it into your own branch when you're happy with it.
+
+> **You:** Now redesign the settings page.
+
+The `ui` label routes this to the deep tier. In this config that tier is `claude-opus`:
+
+```text
+Route: "claude-opus" (tier deep, chosen by heuristic). Yardmaster doesn't run Claude models itself, so nothing was queued.
+Run this task in a Claude Code subagent with model "opus", giving it the title and spec you sent here.
+It is done only when these pass: pnpm test.
+```
+
+## Troubleshooting
+
+- **"Can't reach the Yardmaster monitor at …"**: the monitor isn't running, or it is listening
+  somewhere else. Start it (`yardmaster up` once M6 lands), or set `YARDMASTER_MONITOR_URL`.
+- **"No enabled worker serves the … tier or above"**: add a worker for that tier to `workers` in
+  `yardmaster.config.json`, or pass a lower `tier`.
+- **`accept_task` reports a conflict**: reject the task with feedback asking the worker to
+  rebuild on top of the integration branch, or merge it by hand.
+- **`accept_task` says the integration branch is checked out**: switch that checkout to another
+  branch. Yardmaster won't move a branch under someone's working tree.
