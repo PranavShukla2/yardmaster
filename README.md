@@ -36,8 +36,8 @@ engineer** and delegate work to other AI coding CLIs (Gemini CLI, OpenCode, Code
 | Tier routing: tier + worker selection | ✅ |
 | Tier escalation after failures (retries per tier, ADR 0003) | ✅ (fake adapter only) |
 | Handing an escalated task to a Claude Code Opus subagent | 📋 (today the task stops and says which subagent to use) |
-| MCP server: `list_workers`, `delegate_task` (Claude routes come back as subagent instructions) | 🧪 (needs a running monitor; `yardmaster up` is 📋 M6) |
-| MCP server: status, diff, accept, reject | 📋 M3 |
+| MCP server: `list_workers`, `delegate_task`, `task_status`, `task_diff` (Claude routes come back as subagent instructions) | 🧪 (needs a running monitor; `yardmaster up` is 📋 M6) |
+| MCP server: `accept_task`, `reject_task` | 📋 M3 |
 | Monitor: task queue, REST API, WebSocket event stream (library only) | 🧪 (no daemon entrypoint yet) |
 | Claude Code hooks, cap enforcement in the monitor | 📋 M4 |
 | Web dashboard | 📋 M5 |
