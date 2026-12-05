@@ -18,6 +18,12 @@ export {
   safeEnv,
 } from "./executor.js";
 export { GitError, git, gitSucceeds } from "./git.js";
+export {
+  IntegrationError,
+  type IntegrationResult,
+  type MergeOptions,
+  mergeIntoIntegration,
+} from "./integration.js";
 export { buildPrompt } from "./prompt.js";
 export { TaskRunner, type TaskRunnerDeps } from "./task-runner.js";
 export { branchFor, type Worktree, WorktreeManager } from "./worktree-manager.js";
