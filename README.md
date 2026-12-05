@@ -34,7 +34,7 @@ engineer** and delegate work to other AI coding CLIs (Gemini CLI, OpenCode, Code
 | Adapters: Gemini, OpenCode, Codex | 📋 M2 (needs each CLI installed to verify flags) |
 | Quota detection + fallback chain | ✅ (tested with the fake adapter only) |
 | Tier routing: tier + worker selection | ✅ |
-| Tier escalation to Opus after failures | 📋 (design decision pending, ADR 0003) |
+| Tier escalation to Opus after failures (retries per tier, ADR 0003) | ✅ (fake adapter only) |
 | MCP server for Claude Code | 📋 M3 |
 | Monitor daemon, Claude Code hooks | 📋 M4 |
 | Web dashboard | 📋 M5 |
