@@ -1,5 +1,8 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { ConfigError, parseConfig } from "./config.js";
+import { ConfigError, loadConfig, parseConfig } from "./config.js";
 
 describe("parseConfig", () => {
   it("fills safe defaults from a minimal config", () => {
@@ -14,6 +17,7 @@ describe("parseConfig", () => {
     expect(config.monitor).toEqual({ host: "127.0.0.1", port: 4317, allow_remote: false });
     expect(config.api_key_mode.enabled).toBe(false);
     expect(config.integration_branch).toBe("yardmaster-integration");
+    expect(config.isolation).toEqual({ image: null });
   });
 
   it("accepts safe integration branch names and refuses task-branch lookalikes", () => {
@@ -76,5 +80,30 @@ describe("parseConfig", () => {
       expect(message).toContain("version");
       expect(message).toContain("Fix the fields above");
     }
+  });
+});
+
+describe("loadConfig", () => {
+  const dir = mkdtempSync(join(tmpdir(), "yardmaster-config-"));
+  const file = (name: string, text: string) => {
+    const path = join(dir, name);
+    writeFileSync(path, text);
+    return path;
+  };
+
+  it("reads and validates a file", async () => {
+    const path = file("ok.json", '{"version":1,"isolation":{"image":"node:24"}}');
+    expect((await loadConfig(path)).isolation.image).toBe("node:24");
+  });
+
+  it("explains a missing file, bad JSON and invalid fields", async () => {
+    await expect(loadConfig(join(dir, "missing.json"))).rejects.toThrow(/yardmaster init/);
+    await expect(loadConfig(file("bad.json", "{version: 1"))).rejects.toThrow(
+      /bad\.json isn't valid JSON/,
+    );
+    const invalid = file("invalid.json", '{"version":1,"monitor":{"port":80}}');
+    await expect(loadConfig(invalid)).rejects.toThrow(ConfigError);
+    await expect(loadConfig(invalid)).rejects.toThrow(/invalid\.json/);
+    rmSync(dir, { recursive: true, force: true });
   });
 });

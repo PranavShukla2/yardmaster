@@ -2,6 +2,7 @@ export {
   type Config,
   ConfigError,
   ConfigSchema,
+  loadConfig,
   parseConfig,
   TierRuleSchema,
   WorkerConfigSchema,
