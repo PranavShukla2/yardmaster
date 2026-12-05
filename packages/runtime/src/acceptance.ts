@@ -6,6 +6,8 @@ export interface AcceptanceCommandResult {
   command: string;
   exitCode: number | null;
   timedOut: boolean;
+  /** Killed for exceeding the memory cap (container executors only). */
+  oomKilled: boolean;
   durationMs: number;
   /** The last lines of combined output, redacted. */
   outputTail: string;
@@ -56,6 +58,7 @@ export async function runAcceptance(
         command: shown,
         exitCode: null,
         timedOut: true,
+        oomKilled: false,
         durationMs: 0,
         outputTail: "",
       });
@@ -77,6 +80,7 @@ export async function runAcceptance(
       command: shown,
       exitCode: exec.exitCode,
       timedOut: exec.timedOut,
+      oomKilled: exec.oomKilled ?? false,
       durationMs: exec.durationMs,
       outputTail: tail.join("\n"),
     };
@@ -90,11 +94,13 @@ export async function runAcceptance(
 }
 
 function describeFailure(result: AcceptanceCommandResult): string {
-  const how = result.timedOut
-    ? "timed out"
-    : result.exitCode === null
-      ? "was stopped"
-      : `exited with code ${result.exitCode}`;
+  const how = result.oomKilled
+    ? "ran out of memory (raise budgets.mem_mb or use less memory)"
+    : result.timedOut
+      ? "timed out"
+      : result.exitCode === null
+        ? "was stopped"
+        : `exited with code ${result.exitCode}`;
   const output = result.outputTail ? `\nLast output:\n${result.outputTail}` : "\n(no output)";
   return `Acceptance command \`${result.command}\` ${how}. Fix the cause and keep every acceptance command passing.${output}`;
 }
