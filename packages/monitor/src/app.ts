@@ -12,6 +12,7 @@ import {
 } from "@yardmaster/core";
 import Fastify, { type FastifyInstance } from "fastify";
 import { ZodError, z } from "zod";
+import { refuseReason } from "./request-guard.js";
 
 /** What the API needs. Everything is injected, so tests can use fakes. */
 export interface AppDeps {
@@ -24,22 +25,6 @@ export interface AppDeps {
   /** The task branch's redacted diff against its base. */
   diff: (taskId: string) => Promise<string>;
   now?: () => string;
-}
-
-const LOOPBACK_HOSTNAMES = new Set(["localhost", "127.0.0.1", "::1"]);
-
-function hostnameOf(hostHeader: string): string {
-  // "127.0.0.1:4317" → "127.0.0.1", "[::1]:4317" → "::1"
-  const bracketed = /^\[([^\]]+)\](?::\d+)?$/.exec(hostHeader);
-  return bracketed?.[1] ?? hostHeader.replace(/:\d+$/, "");
-}
-
-function isLoopbackOrigin(origin: string): boolean {
-  try {
-    return LOOPBACK_HOSTNAMES.has(new URL(origin).hostname.replace(/^\[|\]$/g, ""));
-  } catch {
-    return false;
-  }
 }
 
 const TaskListQuery = z.strictObject({
@@ -64,18 +49,8 @@ export function createApp(deps: AppDeps): FastifyInstance {
   const app = Fastify({ logger: false });
 
   app.addHook("onRequest", async (request, reply) => {
-    if (deps.config.monitor.allow_remote) return;
-    if (!LOOPBACK_HOSTNAMES.has(hostnameOf(request.headers.host ?? ""))) {
-      return reply.code(403).send({
-        error: "This monitor only accepts requests addressed to localhost.",
-      });
-    }
-    const origin = request.headers.origin;
-    if (origin !== undefined && !isLoopbackOrigin(origin)) {
-      return reply.code(403).send({
-        error: `Requests from ${origin} are not allowed; the monitor only serves its local dashboard.`,
-      });
-    }
+    const reason = refuseReason(request.headers, deps.config);
+    if (reason) return reply.code(403).send({ error: reason });
   });
 
   app.setErrorHandler((error, _request, reply) => {
