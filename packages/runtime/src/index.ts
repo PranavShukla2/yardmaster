@@ -19,4 +19,5 @@ export {
 } from "./executor.js";
 export { GitError, git, gitSucceeds } from "./git.js";
 export { buildPrompt } from "./prompt.js";
+export { TaskRunner, type TaskRunnerDeps } from "./task-runner.js";
 export { branchFor, type Worktree, WorktreeManager } from "./worktree-manager.js";
