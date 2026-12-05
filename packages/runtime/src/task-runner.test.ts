@@ -225,3 +225,86 @@ describe("TaskRunner failure handling", () => {
     });
   });
 });
+
+describe("TaskRunner tier escalation", () => {
+  const workers = [
+    { id: "fake", enabled: true, tiers: ["fast" as const] },
+    { id: "sonnet", enabled: true, tiers: ["standard" as const] },
+  ];
+  function escalatingRunner(adapters: Record<string, FakeAdapter>, escalateAfterFailures: number) {
+    return new TaskRunner({
+      store,
+      worktrees: new WorktreeManager({ repoDir: repo.dir }),
+      adapters: new Map(Object.entries(adapters)),
+      executorFor: () => new HostExecutor(),
+      routing: { workers, escalateAfterFailures },
+    });
+  }
+
+  it("retries on the tier, then escalates after escalateAfterFailures failures", async () => {
+    setup(null, { tier: "fast", budgets: BudgetsSchema.parse({ max_retries: 3, timeout_s: 30 }) });
+    const sonnet = new FakeAdapter({ script: pass });
+    const runner = escalatingRunner({ fake: new FakeAdapter({ script: wrong }), sonnet }, 2);
+
+    expect(await runner.runAttempt("t_1")).toMatchObject({
+      status: "queued",
+      tier: "fast",
+      attempts: 1,
+    });
+    const escalated = await runner.runAttempt("t_1");
+    expect(escalated).toMatchObject({
+      status: "queued",
+      tier: "standard",
+      tier_source: "escalation",
+      worker: "sonnet",
+      attempts: 0,
+    });
+    expect((await runner.runAttempt("t_1")).status).toBe("needs_review");
+    expect(sonnet.runs[0]?.prompt).toMatch(
+      /Attempt 1 \(acceptance\)[\s\S]*Attempt 2 \(acceptance\)/,
+    );
+  });
+
+  it("escalates when the tier is out of retries, even before the failure threshold", async () => {
+    setup(null, { tier: "fast", budgets: BudgetsSchema.parse({ max_retries: 0, timeout_s: 30 }) });
+    const runner = escalatingRunner(
+      { fake: new FakeAdapter({ script: wrong }), sonnet: new FakeAdapter({ script: pass }) },
+      5,
+    );
+    expect(await runner.runAttempt("t_1")).toMatchObject({
+      status: "queued",
+      tier: "standard",
+      worker: "sonnet",
+    });
+  });
+
+  it("fails once the highest available tier is out of retries", async () => {
+    setup(null, {
+      tier: "standard",
+      worker: "sonnet",
+      budgets: BudgetsSchema.parse({ max_retries: 0, timeout_s: 30 }),
+    });
+    const done = await escalatingRunner(
+      { sonnet: new FakeAdapter({ script: wrong }) },
+      1,
+    ).runAttempt("t_1");
+    expect(done.status).toBe("failed");
+    expect(done.result_summary).toMatch(
+      /^Retries exhausted after 1 attempts; the "standard" tier was the highest available/,
+    );
+  });
+
+  it("applies the same rules to a reviewer rejection via requeueOrFail", async () => {
+    setup(null, { tier: "fast", budgets: BudgetsSchema.parse({ max_retries: 2, timeout_s: 30 }) });
+    const runner = escalatingRunner({ fake: new FakeAdapter({ script: pass }) }, 1);
+    expect((await runner.runAttempt("t_1")).status).toBe("needs_review");
+    store.transition("t_1", "rejected", {
+      feedback: { source: "reviewer", message: "Use the shared helper." },
+    });
+    expect(runner.requeueOrFail("t_1")).toMatchObject({
+      status: "queued",
+      tier: "standard",
+      worker: "sonnet",
+    });
+  });
+});

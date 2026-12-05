@@ -1,5 +1,12 @@
 import type { FailureKind, WorkerAdapter, WorkerEvent } from "@yardmaster/adapters";
-import { redact, type Task, type TaskStore, type YardmasterBus } from "@yardmaster/core";
+import {
+  type Config,
+  nextEscalation,
+  redact,
+  type Task,
+  type TaskStore,
+  type YardmasterBus,
+} from "@yardmaster/core";
 import { runAcceptance } from "./acceptance.js";
 import type { CommandExecutor } from "./executor.js";
 import { buildPrompt } from "./prompt.js";
@@ -17,6 +24,8 @@ export interface TaskRunnerDeps {
   baseRef?: string;
   /** Creates the worker's wall-clock deadline. Default AbortSignal.timeout; injectable for tests. */
   deadline?: (ms: number) => AbortSignal;
+  /** Enables tier escalation after rejections (ADR 0003). Without it, tasks stay on their tier. */
+  routing?: { workers: Config["workers"]; escalateAfterFailures: number };
 }
 
 /** How many output lines go into a failure summary. */
@@ -82,15 +91,40 @@ export class TaskRunner {
     if (signal.aborted) return store.transition(task.id, "cancelled");
     if (acceptance.passed) return store.transition(task.id, "needs_review");
 
-    const rejected = store.transition(task.id, "rejected", {
+    store.transition(task.id, "rejected", {
       feedback: { source: "acceptance", message: acceptance.feedback ?? "Acceptance failed." },
     });
-    return rejected.attempts < rejected.budgets.max_retries
-      ? store.transition(task.id, "queued")
-      : this.#fail(
+    return this.requeueOrFail(task.id);
+  }
+
+  /**
+   * Decides what happens to a rejected task (acceptance or reviewer). It escalates to the next
+   * tier when this tier has had `escalateAfterFailures` failures or is out of retries and a
+   * higher tier has a worker. Otherwise it retries on the same tier while retries remain, and
+   * fails once none do (retries are counted per tier, ADR 0003).
+   */
+  requeueOrFail(taskId: string): Task {
+    const { store, routing } = this.deps;
+    const task = store.require(taskId);
+    const failuresOnTier = task.attempts + 1;
+    const retriesLeft = task.attempts < task.budgets.max_retries;
+    if (routing && (failuresOnTier >= routing.escalateAfterFailures || !retriesLeft)) {
+      const up = nextEscalation(task.tier, routing.workers);
+      if (up) {
+        this.#log(
           task.id,
-          `Retries exhausted after ${rejected.attempts + 1} attempts.\n${acceptance.feedback ?? ""}`,
+          "system",
+          `escalating from "${task.tier}" to "${up.tier}" on "${up.worker}"`,
         );
+        return store.transition(task.id, "queued", { escalation: up });
+      }
+    }
+    if (retriesLeft) return store.transition(task.id, "queued");
+    const last = task.feedback.at(-1)?.message ?? "";
+    return this.#fail(
+      task.id,
+      `Retries exhausted after ${task.feedback.length} attempts; the "${task.tier}" tier was the highest available.\n${last}`,
+    );
   }
 
   async #runWorker(
