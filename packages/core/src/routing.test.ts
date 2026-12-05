@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseConfig } from "./config.js";
-import { LONG_SPEC_CHARS, resolveTier, selectWorker } from "./routing.js";
+import { LONG_SPEC_CHARS, nextEscalation, resolveTier, selectWorker } from "./routing.js";
 
 const policy = parseConfig({
   version: 1,
@@ -110,5 +110,48 @@ describe("selectWorker", () => {
   it("returns null when no worker qualifies", () => {
     expect(selectWorker("deep", workers, { exclude: ["claude-sonnet", "claude-opus"] })).toBeNull();
     expect(selectWorker("fast", [])).toBeNull();
+  });
+});
+
+describe("nextEscalation", () => {
+  const { workers } = parseConfig({
+    version: 1,
+    workers: [
+      { id: "gemini", tiers: ["fast"] },
+      { id: "claude-sonnet", tiers: ["standard", "deep"] },
+      { id: "claude-opus", tiers: ["deep"] },
+    ],
+  });
+
+  it("moves to the nearest higher tier with a worker", () => {
+    expect(nextEscalation("fast", workers)).toEqual({
+      tier: "standard",
+      worker: "claude-sonnet",
+      fallback_chain: [],
+    });
+    expect(nextEscalation("standard", workers)).toEqual({
+      tier: "deep",
+      worker: "claude-sonnet",
+      fallback_chain: ["claude-opus"],
+    });
+  });
+
+  it("skips a tier nobody serves", () => {
+    const onlyEnds = workers.filter((w) => w.id !== "claude-sonnet");
+    expect(nextEscalation("fast", onlyEnds)).toEqual({
+      tier: "deep",
+      worker: "claude-opus",
+      fallback_chain: [],
+    });
+  });
+
+  it("returns null at the top or when nothing higher is served", () => {
+    expect(nextEscalation("deep", workers)).toBeNull();
+    expect(
+      nextEscalation(
+        "fast",
+        workers.filter((w) => w.id === "gemini"),
+      ),
+    ).toBeNull();
   });
 });
