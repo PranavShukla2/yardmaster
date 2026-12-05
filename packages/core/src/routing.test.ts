@@ -1,0 +1,114 @@
+import { describe, expect, it } from "vitest";
+import { parseConfig } from "./config.js";
+import { LONG_SPEC_CHARS, resolveTier, selectWorker } from "./routing.js";
+
+const policy = parseConfig({
+  version: 1,
+  tier_policy: {
+    default_tier: "standard",
+    rules: [
+      { labels: ["frontend"], tier: "deep" },
+      { labels: ["deps", "frontend"], tier: "fast" },
+    ],
+  },
+}).tier_policy;
+const input = (
+  o: { tier?: "fast" | "standard" | "deep"; labels?: string[]; spec?: string } = {},
+) => ({
+  labels: [],
+  spec: "Fix the thing.",
+  ...o,
+});
+
+describe("resolveTier", () => {
+  it("uses the user's tier over everything else", () => {
+    expect(resolveTier(input({ tier: "fast", labels: ["frontend", "security"] }), policy)).toEqual({
+      tier: "fast",
+      tier_source: "user",
+    });
+  });
+
+  it("takes the highest tier among matching policy rules", () => {
+    expect(resolveTier(input({ labels: ["frontend"] }), policy)).toEqual({
+      tier: "deep",
+      tier_source: "policy",
+    });
+    expect(resolveTier(input({ labels: ["deps"] }), policy)).toEqual({
+      tier: "fast",
+      tier_source: "policy",
+    });
+  });
+
+  it("lets policy rules override built-in heuristics", () => {
+    expect(resolveTier(input({ labels: ["deps", "ui"] }), policy).tier_source).toBe("policy");
+  });
+
+  it("falls back to label heuristics, highest wins", () => {
+    expect(resolveTier(input({ labels: ["ui"] }), policy)).toEqual({
+      tier: "deep",
+      tier_source: "heuristic",
+    });
+    expect(resolveTier(input({ labels: ["docs"] }), policy)).toEqual({
+      tier: "fast",
+      tier_source: "heuristic",
+    });
+    expect(resolveTier(input({ labels: ["docs", "security"] }), policy).tier).toBe("deep");
+  });
+
+  it("sends long specs deep", () => {
+    expect(resolveTier(input({ spec: "x".repeat(LONG_SPEC_CHARS) }), policy)).toEqual({
+      tier: "deep",
+      tier_source: "heuristic",
+    });
+  });
+
+  it("uses the configured default when nothing matches", () => {
+    expect(resolveTier(input({ labels: ["misc"] }), policy)).toEqual({
+      tier: "standard",
+      tier_source: "policy",
+    });
+  });
+});
+
+describe("selectWorker", () => {
+  const { workers } = parseConfig({
+    version: 1,
+    workers: [
+      { id: "gemini", tiers: ["fast", "standard"] },
+      { id: "opencode", tiers: ["standard"] },
+      { id: "claude-sonnet", tiers: ["standard", "deep"] },
+      { id: "claude-opus", tiers: ["deep"] },
+      { id: "codex", tiers: ["fast"], enabled: false },
+    ],
+  });
+
+  it("prefers exact-tier workers in config order, then higher-tier ones", () => {
+    expect(selectWorker("fast", workers)).toEqual({
+      worker: "gemini",
+      fallback_chain: ["opencode", "claude-sonnet", "claude-opus"],
+    });
+    expect(selectWorker("standard", workers)).toEqual({
+      worker: "gemini",
+      fallback_chain: ["opencode", "claude-sonnet", "claude-opus"],
+    });
+  });
+
+  it("never routes down to a worker that only serves lower tiers", () => {
+    expect(selectWorker("deep", workers)).toEqual({
+      worker: "claude-sonnet",
+      fallback_chain: ["claude-opus"],
+    });
+  });
+
+  it("skips disabled and excluded workers", () => {
+    expect(selectWorker("deep", workers, { exclude: ["claude-sonnet"] })).toEqual({
+      worker: "claude-opus",
+      fallback_chain: [],
+    });
+  });
+
+  it("returns null when no worker qualifies", () => {
+    expect(selectWorker("deep", workers, { exclude: ["claude-sonnet", "claude-opus"] })).toBeNull();
+    expect(selectWorker("fast", [])).toBeNull();
+  });
+});

@@ -1,0 +1,73 @@
+import type { Config } from "./config.js";
+import type { NewTaskInput } from "./new-task.js";
+import { TIERS, type Tier, type TierSource } from "./task.js";
+
+/**
+ * Built-in label hints, used only when no config rule matches. Work that is easy to get subtly
+ * wrong goes deep; mechanical work goes fast.
+ */
+export const HEURISTIC_LABEL_TIERS: Readonly<Record<string, Tier>> = {
+  architecture: "deep",
+  design: "deep",
+  ui: "deep",
+  security: "deep",
+  refactor: "deep",
+  migration: "deep",
+  docs: "fast",
+  typo: "fast",
+  chore: "fast",
+  format: "fast",
+};
+
+/** Specs at least this long describe enough moving parts to start on the deep tier. */
+export const LONG_SPEC_CHARS = 4_000;
+
+const rank = (tier: Tier) => TIERS.indexOf(tier);
+const highest = (tiers: Tier[]): Tier | undefined =>
+  tiers.length ? tiers.reduce((a, b) => (rank(b) > rank(a) ? b : a)) : undefined;
+
+/**
+ * Picks a new task's tier, first match wins: the user's explicit tier, then config policy
+ * rules (highest matching tier), then built-in heuristics, then the configured default.
+ */
+export function resolveTier(
+  input: Pick<NewTaskInput, "tier" | "labels" | "spec">,
+  policy: Config["tier_policy"],
+): { tier: Tier; tier_source: TierSource } {
+  if (input.tier) return { tier: input.tier, tier_source: "user" };
+
+  const labels = new Set(input.labels);
+  const fromPolicy = highest(
+    policy.rules.filter((rule) => rule.labels.some((l) => labels.has(l))).map((rule) => rule.tier),
+  );
+  if (fromPolicy) return { tier: fromPolicy, tier_source: "policy" };
+
+  const fromLabels = highest(
+    input.labels.flatMap((l) => (HEURISTIC_LABEL_TIERS[l] ? [HEURISTIC_LABEL_TIERS[l]] : [])),
+  );
+  if (fromLabels) return { tier: fromLabels, tier_source: "heuristic" };
+  if (input.spec.length >= LONG_SPEC_CHARS) return { tier: "deep", tier_source: "heuristic" };
+
+  return { tier: policy.default_tier, tier_source: "policy" };
+}
+
+/**
+ * Chooses the worker for a tier and the fallback chain behind it. Workers that serve exactly
+ * this tier come first, in config order, then workers that serve a higher tier. A task is
+ * never routed down to a worker that only serves lower tiers. Returns null when no enabled
+ * worker qualifies.
+ */
+export function selectWorker(
+  tier: Tier,
+  workers: Config["workers"],
+  options: { exclude?: readonly string[] } = {},
+): { worker: string; fallback_chain: string[] } | null {
+  const excluded = new Set(options.exclude ?? []);
+  const usable = workers.filter((w) => w.enabled && !excluded.has(w.id));
+  const exact = usable.filter((w) => w.tiers.includes(tier));
+  const higher = usable.filter(
+    (w) => !w.tiers.includes(tier) && w.tiers.some((t) => rank(t) > rank(tier)),
+  );
+  const [first, ...rest] = [...exact, ...higher].map((w) => w.id);
+  return first === undefined ? null : { worker: first, fallback_chain: rest };
+}
