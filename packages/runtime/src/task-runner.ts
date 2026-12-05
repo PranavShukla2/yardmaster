@@ -9,6 +9,7 @@ import {
   type YardmasterBus,
 } from "@yardmaster/core";
 import { runAcceptance } from "./acceptance.js";
+import { abortedByCap } from "./caps.js";
 import type { CommandExecutor } from "./executor.js";
 import { buildPrompt } from "./prompt.js";
 import type { WorktreeManager } from "./worktree-manager.js";
@@ -52,7 +53,10 @@ interface WorkerRun {
 export class TaskRunner {
   constructor(private readonly deps: TaskRunnerDeps) {}
 
-  /** Runs one attempt. Aborting `signal` cancels the task. Returns the task's final state. */
+  /**
+   * Runs one attempt. Aborting `signal` cancels the task, or ends it in cap_exceeded when the
+   * abort reason is a CapExceeded. Returns the task's final state.
+   */
   async runAttempt(
     taskId: string,
     signal: AbortSignal = new AbortController().signal,
@@ -75,7 +79,7 @@ export class TaskRunner {
     }
 
     const run = await this.#runWorker(adapter, task, worktree.path, signal);
-    if (signal.aborted) return store.transition(task.id, "cancelled");
+    if (signal.aborted) return this.#stopped(task.id, signal);
     if (run.exitCode !== 0) return this.#handleWorkerFailure(adapter, task, run);
 
     await worktrees.commitAll(task.id, `yardmaster: ${task.id} attempt ${task.attempts + 1}`);
@@ -92,7 +96,7 @@ export class TaskRunner {
       signal,
       onLine: (_command, stream, line) => this.#log(task.id, stream, line),
     });
-    if (signal.aborted) return store.transition(task.id, "cancelled");
+    if (signal.aborted) return this.#stopped(task.id, signal);
     if (acceptance.passed) return store.transition(task.id, "needs_review");
 
     store.transition(task.id, "rejected", {
@@ -215,6 +219,15 @@ export class TaskRunner {
         return this.#fail(task.id, `Worker "${task.worker}" ${how}.\n${run.tail}`);
       }
     }
+  }
+
+  /** Ends an aborted attempt: cap_exceeded for a cap breach, otherwise cancelled. */
+  #stopped(taskId: string, signal: AbortSignal): Task {
+    const cap = abortedByCap(signal);
+    if (!cap) return this.deps.store.transition(taskId, "cancelled");
+    this.#log(taskId, "system", `stopped: ${cap.message}`);
+    this.deps.store.update(taskId, { result_summary: cap.message });
+    return this.deps.store.transition(taskId, "cap_exceeded");
   }
 
   #fail(taskId: string, summary: string): Task {

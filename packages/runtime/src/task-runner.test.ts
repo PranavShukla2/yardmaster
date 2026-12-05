@@ -8,6 +8,7 @@ import {
   type YardmasterEvents,
 } from "@yardmaster/core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { CapExceeded } from "./caps.js";
 import { HostExecutor } from "./executor.js";
 import { TaskRunner } from "./task-runner.js";
 import { makeTestRepo } from "./test-repo.js";
@@ -140,6 +141,16 @@ describe("TaskRunner", () => {
     const controller = new AbortController();
     setTimeout(() => controller.abort(), 100);
     expect((await runner.runAttempt("t_1", controller.signal)).status).toBe("cancelled");
+  });
+
+  it("ends in cap_exceeded when aborted for a cap breach", async () => {
+    const { runner } = setup({ script: { hang: true } });
+    const controller = new AbortController();
+    setTimeout(() => controller.abort(new CapExceeded("disk_mb", "Worktree uses 900 MB.")), 100);
+    expect(await runner.runAttempt("t_1", controller.signal)).toMatchObject({
+      status: "cap_exceeded",
+      result_summary: "Worktree uses 900 MB.",
+    });
   });
 
   it("emits redacted task.log events", async () => {
