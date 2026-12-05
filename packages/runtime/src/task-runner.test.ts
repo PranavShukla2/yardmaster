@@ -154,3 +154,74 @@ describe("TaskRunner", () => {
     expect(seen.join("\n")).not.toContain(secret);
   });
 });
+
+describe("TaskRunner failure handling", () => {
+  function runnerWith(
+    adapters: Record<string, FakeAdapter>,
+    deadline?: (ms: number) => AbortSignal,
+  ) {
+    return new TaskRunner({
+      store,
+      worktrees: new WorktreeManager({ repoDir: repo.dir }),
+      adapters: new Map(Object.entries(adapters)),
+      executorFor: () => new HostExecutor(),
+      ...(deadline ? { deadline } : {}),
+    });
+  }
+  const quota = {
+    lines: [{ stream: "stderr" as const, line: "Error 429: quota exceeded for today" }],
+    exitCode: 1,
+  };
+
+  it("falls back to the next worker on quota exhaustion, without using a retry", async () => {
+    setup(null, { fallback_chain: ["backup"] });
+    const runner = runnerWith({
+      fake: new FakeAdapter({ script: quota }),
+      backup: new FakeAdapter({ script: pass }),
+    });
+    const requeued = await runner.runAttempt("t_1");
+    expect(requeued).toMatchObject({
+      status: "queued",
+      worker: "backup",
+      fallback_chain: [],
+      attempts: 0,
+    });
+    expect(store.history("t_1").map((h) => h.to)).toContain("quota_exhausted");
+    expect((await runner.runAttempt("t_1")).status).toBe("needs_review");
+  });
+
+  it("fails with a clear message when the chain is empty", async () => {
+    setup(null);
+    const done = await runnerWith({ fake: new FakeAdapter({ script: quota }) }).runAttempt("t_1");
+    expect(done.status).toBe("failed");
+    expect(done.result_summary).toMatch(/out of quota and the fallback chain is empty/);
+  });
+
+  it("fails an auth error with a log-in instruction", async () => {
+    setup(null);
+    const auth = new FakeAdapter({
+      script: { lines: [{ line: "Error: not logged in" }], exitCode: 1 },
+    });
+    const done = await runnerWith({ fake: auth }).runAttempt("t_1");
+    expect(done.status).toBe("failed");
+    expect(done.result_summary).toMatch(/not logged in\. Log in to its CLI yourself/);
+  });
+
+  it("marks a worker that outlives its time budget as cap_exceeded", async () => {
+    setup(null);
+    const hung = new FakeAdapter({ script: { hang: true } });
+    const done = await runnerWith({ fake: hung }, () => AbortSignal.timeout(50)).runAttempt("t_1");
+    expect(done.status).toBe("cap_exceeded");
+    expect(done.result_summary).toMatch(/hit the 30s time budget/);
+  });
+
+  it("still fails unknown errors with the output tail", async () => {
+    setup(null);
+    const odd = new FakeAdapter({ script: { lines: [{ line: "something odd" }], exitCode: 3 } });
+    const done = await runnerWith({ fake: odd }).runAttempt("t_1");
+    expect(done).toMatchObject({
+      status: "failed",
+      result_summary: 'Worker "fake" exited with code 3.\nsomething odd',
+    });
+  });
+});
