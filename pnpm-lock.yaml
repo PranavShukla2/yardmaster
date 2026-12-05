@@ -36,6 +36,12 @@ importers:
         specifier: ^9.6.0
         version: 9.6.0
 
+  packages/monitor:
+    dependencies:
+      '@yardmaster/core':
+        specifier: workspace:*
+        version: link:../core
+
   packages/runtime:
     dependencies:
       '@yardmaster/adapters':
