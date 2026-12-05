@@ -1,0 +1,109 @@
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { type Task, TaskIdSchema, type TaskStatus } from "@yardmaster/core";
+import { z } from "zod";
+import type { MonitorClient } from "./monitor-client.js";
+import { respond } from "./respond.js";
+
+/** A transition as GET /api/tasks/:id reports it. */
+interface TransitionRecord {
+  from: TaskStatus | null;
+  to: TaskStatus;
+  at: string;
+}
+
+/** Statuses task_status lists when no id is given: everything that isn't finished. */
+const OPEN: readonly TaskStatus[] = [
+  "queued",
+  "running",
+  "verifying",
+  "needs_review",
+  "rejected",
+  "quota_exhausted",
+];
+
+/** Diffs longer than this are cut so one big task can't flood Claude's context. */
+export const MAX_DIFF_CHARS = 60_000;
+
+const NEXT_STEP: Partial<Record<TaskStatus, string>> = {
+  queued: "Waiting for a free slot in the monitor.",
+  running: "The worker is on it; check again later.",
+  verifying: "Acceptance commands are running; check again later.",
+  needs_review: "Acceptance passed. Read it with task_diff, then accept_task or reject_task.",
+  failed: "Re-delegate it, perhaps with a higher tier or a clearer spec.",
+  cap_exceeded: "It hit a resource cap; raise the budget or split the task, then re-delegate.",
+};
+
+/** Registers task_status and task_diff on `server`. */
+export function registerTaskTools(server: McpServer, monitor: MonitorClient): void {
+  server.registerTool(
+    "task_status",
+    {
+      title: "Task status",
+      description:
+        "Shows a task's status, worker and tier, attempts, feedback, result summary and history. Without task_id, lists every unfinished task.",
+      inputSchema: z.strictObject({ task_id: TaskIdSchema.optional() }),
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    ({ task_id }) =>
+      respond(async () => {
+        if (!task_id) {
+          const tasks = await monitor.get<Task[]>(`/api/tasks?status=${OPEN.join(",")}`);
+          if (tasks.length === 0) return "No unfinished tasks.";
+          return tasks
+            .map((t) => `- ${t.id} [${t.status}] "${t.title}" on ${t.worker} (${t.tier})`)
+            .join("\n");
+        }
+        const { task, history } = await monitor.get<{ task: Task; history: TransitionRecord[] }>(
+          `/api/tasks/${encodeURIComponent(task_id)}`,
+        );
+        return describeTask(task, history);
+      }),
+  );
+
+  server.registerTool(
+    "task_diff",
+    {
+      title: "Task diff",
+      description: `Shows a task's changes against its base as a unified diff (secrets redacted, cut at ${MAX_DIFF_CHARS} characters).`,
+      inputSchema: z.strictObject({ task_id: TaskIdSchema }),
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    ({ task_id }) =>
+      respond(async () => {
+        const path = `/api/tasks/${encodeURIComponent(task_id)}`;
+        const [{ task }, diff] = await Promise.all([
+          monitor.get<{ task: Task }>(path),
+          monitor.getText(`${path}/diff`),
+        ]);
+        if (diff.trim() === "") return `Task ${task_id} has no changes yet.`;
+        const s = task.diff_stats;
+        const header = s
+          ? `${task_id} on ${task.branch}: ${s.files_changed} files, +${s.insertions} -${s.deletions}\n`
+          : `${task_id} on ${task.branch}\n`;
+        if (diff.length <= MAX_DIFF_CHARS) return header + diff;
+        return `${header}${diff.slice(0, MAX_DIFF_CHARS)}\n… diff cut after ${MAX_DIFF_CHARS} of ${diff.length} characters; read the rest with \`git diff <base>...${task.branch}\` in the repo.`;
+      }),
+  );
+}
+
+function describeTask(task: Task, history: TransitionRecord[]): string {
+  const lines = [`${task.id} "${task.title}": ${task.status}`];
+  const fallback = task.fallback_chain.length ? `; fallback ${task.fallback_chain.join(", ")}` : "";
+  lines.push(
+    `Worker ${task.worker}, tier ${task.tier} (${task.tier_source})${fallback}. Retries used on this tier: ${task.attempts} of ${task.budgets.max_retries}.`,
+  );
+  if (task.branch) {
+    const s = task.diff_stats;
+    const size = s ? `: ${s.files_changed} files, +${s.insertions} -${s.deletions}` : "";
+    lines.push(`Branch ${task.branch}${size}.`);
+  }
+  if (task.result_summary) lines.push(`Summary: ${task.result_summary}`);
+  if (task.feedback.length) {
+    lines.push("Feedback:");
+    for (const f of task.feedback) lines.push(`  ${f.attempt}. [${f.source}] ${f.message}`);
+  }
+  lines.push(`History: ${history.map((h) => `${h.to} (${h.at})`).join(" → ")}`);
+  const next = NEXT_STEP[task.status];
+  if (next) lines.push(`Next: ${next}`);
+  return lines.join("\n");
+}
