@@ -1,6 +1,6 @@
 import { appendFile, mkdir, readFile, realpath } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { type DiffStats, TaskIdSchema } from "@yardmaster/core";
+import { type DiffStats, redact, TaskIdSchema } from "@yardmaster/core";
 import { git, gitSucceeds } from "./git.js";
 
 /** A task's isolated checkout. */
@@ -113,6 +113,14 @@ export class WorktreeManager {
       stats.deletions += deleted === "-" ? 0 : Number(deleted);
     }
     return stats;
+  }
+
+  /**
+   * The task branch's committed changes since it left `baseRef`, as a unified diff. Redacted,
+   * since a worker may have written a secret into the code.
+   */
+  async diff(taskId: string, baseRef = "HEAD"): Promise<string> {
+    return redact(await git(this.repoDir, ["diff", `${baseRef}...${branchFor(taskId)}`]));
   }
 
   /** Task worktrees under this manager's root, as git reports them. */

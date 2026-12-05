@@ -159,3 +159,18 @@ describe("commitAll and diffStats", () => {
     });
   });
 });
+
+describe("diff", () => {
+  it("returns the branch's changes as a redacted unified diff", async () => {
+    const wt = await manager.create("t_1");
+    writeFileSync(
+      join(wt.path, "config.ts"),
+      `export const key = "sk-ant-api03-${"x".repeat(40)}";\n`,
+    );
+    await manager.commitAll("t_1", "add config");
+    const patch = await manager.diff("t_1", "main");
+    expect(patch).toContain("+++ b/config.ts");
+    expect(patch).toContain("[REDACTED]");
+    expect(patch).not.toContain("sk-ant-api03-");
+  });
+});
