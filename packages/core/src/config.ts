@@ -23,6 +23,15 @@ export const ConfigSchema = z
     workers: z.array(WorkerConfigSchema).default([]),
     default_fallback_chain: z.array(WorkerIdSchema).default([]),
     default_budgets: BudgetsSchema.prefault({}),
+    /** Where accept_task merges task branches; the user reviews and merges it from there. */
+    integration_branch: z
+      .string()
+      .regex(/^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$/, "use letters, digits and . _ / -")
+      .refine((b) => !/\.\.|\/\/|\/$|\.lock$/.test(b), "not a valid git branch name")
+      .refine((b) => !b.startsWith("yardmaster/"), {
+        error: '"yardmaster/" is reserved for task branches; pick another name',
+      })
+      .default("yardmaster-integration"),
     tier_policy: z
       .strictObject({
         default_tier: z.enum(TIERS).default("standard"),
