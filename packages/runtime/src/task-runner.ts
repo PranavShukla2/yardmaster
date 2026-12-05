@@ -1,4 +1,4 @@
-import type { WorkerAdapter, WorkerEvent } from "@yardmaster/adapters";
+import type { FailureKind, WorkerAdapter, WorkerEvent } from "@yardmaster/adapters";
 import { redact, type Task, type TaskStore, type YardmasterBus } from "@yardmaster/core";
 import { runAcceptance } from "./acceptance.js";
 import type { CommandExecutor } from "./executor.js";
@@ -15,10 +15,24 @@ export interface TaskRunnerDeps {
   bus?: YardmasterBus;
   /** The ref new worktrees start from. Default "HEAD". */
   baseRef?: string;
+  /** Creates the worker's wall-clock deadline. Default AbortSignal.timeout; injectable for tests. */
+  deadline?: (ms: number) => AbortSignal;
 }
 
-/** How many output lines to keep for failure summaries. */
-const OUTPUT_TAIL_LINES = 40;
+/** How many output lines go into a failure summary. */
+const SUMMARY_TAIL_LINES = 40;
+/** How many output lines failure classification looks at (a quota error can scroll by early). */
+const CLASSIFY_TAIL_LINES = 400;
+
+interface WorkerRun {
+  exitCode: number | null;
+  threw: string | undefined;
+  timedOut: boolean;
+  /** Up to CLASSIFY_TAIL_LINES redacted lines, for classification. */
+  output: string;
+  /** Up to SUMMARY_TAIL_LINES redacted lines, for summaries. */
+  tail: string;
+}
 
 /**
  * Drives one attempt of a queued task through worktree → worker → snapshot → acceptance, and
@@ -49,10 +63,7 @@ export class TaskRunner {
 
     const run = await this.#runWorker(adapter, task, worktree.path, signal);
     if (signal.aborted) return store.transition(task.id, "cancelled");
-    if (run.exitCode !== 0) {
-      const how = run.threw ? `crashed: ${run.threw}` : `exited with code ${run.exitCode}`;
-      return this.#fail(task.id, `Worker "${task.worker}" ${how}.\n${run.tail}`);
-    }
+    if (run.exitCode !== 0) return this.#handleWorkerFailure(adapter, task, run);
 
     await worktrees.commitAll(task.id, `yardmaster: ${task.id} attempt ${task.attempts + 1}`);
     store.update(task.id, {
@@ -82,14 +93,20 @@ export class TaskRunner {
         );
   }
 
-  async #runWorker(adapter: WorkerAdapter, task: Task, cwd: string, signal: AbortSignal) {
+  async #runWorker(
+    adapter: WorkerAdapter,
+    task: Task,
+    cwd: string,
+    signal: AbortSignal,
+  ): Promise<WorkerRun> {
     const tail: string[] = [];
     let exitCode: number | null = null;
     let threw: string | undefined;
-    const workerSignal = AbortSignal.any([
-      signal,
-      AbortSignal.timeout(task.budgets.timeout_s * 1_000),
-    ]);
+    const budgetMs = task.budgets.timeout_s * 1_000;
+    const deadline = this.deps.deadline
+      ? this.deps.deadline(budgetMs)
+      : AbortSignal.timeout(budgetMs);
+    const workerSignal = AbortSignal.any([signal, deadline]);
     try {
       const events: AsyncIterable<WorkerEvent> = adapter.run(
         { taskId: task.id, cwd, prompt: buildPrompt(task), timeoutS: task.budgets.timeout_s },
@@ -102,13 +119,64 @@ export class TaskRunner {
         }
         const line = redact(event.line);
         tail.push(line);
-        if (tail.length > OUTPUT_TAIL_LINES) tail.shift();
+        if (tail.length > CLASSIFY_TAIL_LINES) tail.shift();
         this.#log(task.id, event.stream, line);
       }
     } catch (error) {
       threw = redact(error instanceof Error ? error.message : String(error));
     }
-    return { exitCode, threw, tail: tail.join("\n") };
+    return {
+      exitCode,
+      threw,
+      timedOut: deadline.aborted && !signal.aborted,
+      output: tail.join("\n"),
+      tail: tail.slice(-SUMMARY_TAIL_LINES).join("\n"),
+    };
+  }
+
+  /**
+   * Turns a failed worker run into the right move (CLAUDE.md §1, quota-aware routing):
+   * - quota: quota_exhausted, then re-queued on the next worker in the chain, or failed.
+   * - timeout: cap_exceeded, since the wall-clock budget is a resource cap.
+   * - auth: failed, telling the user to log in to that CLI themselves.
+   * - crash / unknown: failed, with the output tail.
+   */
+  #handleWorkerFailure(adapter: WorkerAdapter, task: Task, run: WorkerRun): Task {
+    const { store } = this.deps;
+    const kind: FailureKind = run.threw
+      ? "crash"
+      : run.timedOut
+        ? "timeout"
+        : adapter.classifyFailure(run.output, run.exitCode);
+    this.#log(task.id, "system", `worker "${task.worker}" failed: ${kind}`);
+
+    switch (kind) {
+      case "quota": {
+        store.update(task.id, { result_summary: `Worker "${task.worker}" is out of quota.` });
+        const exhausted = store.transition(task.id, "quota_exhausted");
+        if (exhausted.fallback_chain.length === 0) {
+          return this.#fail(
+            task.id,
+            `Worker "${task.worker}" is out of quota and the fallback chain is empty. Wait for the quota to reset or add workers to the chain.`,
+          );
+        }
+        return store.transition(task.id, "queued");
+      }
+      case "timeout":
+        store.update(task.id, {
+          result_summary: `Worker "${task.worker}" hit the ${task.budgets.timeout_s}s time budget.\n${run.tail}`,
+        });
+        return store.transition(task.id, "cap_exceeded");
+      case "auth":
+        return this.#fail(
+          task.id,
+          `Worker "${task.worker}" is not logged in. Log in to its CLI yourself, then retry; Yardmaster never handles credentials.\n${run.tail}`,
+        );
+      default: {
+        const how = run.threw ? `crashed: ${run.threw}` : `exited with code ${run.exitCode}`;
+        return this.#fail(task.id, `Worker "${task.worker}" ${how}.\n${run.tail}`);
+      }
+    }
   }
 
   #fail(taskId: string, summary: string): Task {
