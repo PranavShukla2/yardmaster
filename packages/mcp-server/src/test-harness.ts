@@ -27,6 +27,7 @@ export async function startHarness(overrides: Partial<AppDeps> = {}) {
     scheduler: { tick: () => undefined, cancel: async (id) => store.transition(id, "cancelled") },
     requeueOrFail: (id) => store.transition(id, "queued"),
     diff: async () => "",
+    accept: async () => ({ merged: true, commit: "0123456789abcdef0123456789abcdef01234567" }),
     workers: async () => [],
     ...overrides,
   });

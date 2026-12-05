@@ -1,7 +1,8 @@
 import { BudgetsSchema, type Config, openDatabase, parseConfig, TaskStore } from "@yardmaster/core";
+import { IntegrationError } from "@yardmaster/runtime";
 import type { FastifyInstance } from "fastify";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createApp } from "./app.js";
+import { type AppDeps, createApp } from "./app.js";
 
 const T = "2026-12-05T10:00:00.000Z";
 let store: TaskStore;
@@ -39,6 +40,7 @@ const workersConfig = parseConfig({
   ],
 });
 const tick = vi.fn();
+let accept: AppDeps["accept"];
 
 function makeApp(config: Config = workersConfig): FastifyInstance {
   return createApp({
@@ -47,6 +49,7 @@ function makeApp(config: Config = workersConfig): FastifyInstance {
     scheduler: { tick, cancel: async (id) => store.transition(id, "cancelled") },
     requeueOrFail: (id) => store.transition(id, "queued"),
     diff: async (id) => `diff --git a/x b/x\n+change for ${id}\n`,
+    accept: async (task) => accept(task),
     workers: async () => [
       {
         id: "claude-opus",
@@ -64,6 +67,7 @@ function makeApp(config: Config = workersConfig): FastifyInstance {
 beforeEach(() => {
   store = new TaskStore(openDatabase(":memory:"));
   tick.mockClear();
+  accept = async () => ({ merged: true, commit: "0123456789abcdef0123456789abcdef01234567" });
   app = makeApp();
 });
 afterEach(() => app.close());
@@ -230,6 +234,47 @@ describe("monitor API: writes", () => {
       { source: "reviewer", message: "Use the shared helper." },
     ]);
     expect(tick).toHaveBeenCalled();
+  });
+
+  const review = (id: string) => {
+    add(id);
+    for (const s of ["running", "verifying", "needs_review"] as const) store.transition(id, s);
+  };
+
+  it("accepts a reviewed task by merging it into the integration branch", async () => {
+    review("a");
+    const res = await post("/api/tasks/a/accept");
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({
+      status: "accepted",
+      result_summary: 'Merged into "yardmaster-integration" as 0123456789ab.',
+    });
+  });
+
+  it("keeps a conflicting task in review and says what to do", async () => {
+    review("a");
+    accept = async () => ({ merged: false, conflicts: ["src/a.ts", "README.md"] });
+    const res = await post("/api/tasks/a/accept");
+    expect(res.statusCode).toBe(409);
+    expect(res.json().error).toMatch(
+      /conflicts with "yardmaster-integration" in: src\/a.ts, README.md/,
+    );
+    expect(store.require("a").status).toBe("needs_review");
+  });
+
+  it("refuses to accept unless the task is in review, or the branch can't move", async () => {
+    add("a");
+    const early = await post("/api/tasks/a/accept");
+    expect(early.statusCode).toBe(409);
+    expect(early.json().error).toMatch(/only a task waiting for review can be accepted/);
+    review("b");
+    accept = async () => {
+      throw new IntegrationError('The integration branch "x" is checked out in a worktree.');
+    };
+    const busy = await post("/api/tasks/b/accept");
+    expect(busy.statusCode).toBe(409);
+    expect(busy.json().error).toMatch(/checked out/);
+    expect(store.require("b").status).toBe("needs_review");
   });
 
   it("only rejects tasks waiting for review, and requires a message", async () => {
