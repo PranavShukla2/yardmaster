@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { parseConfig } from "./config.js";
-import { LONG_SPEC_CHARS, nextEscalation, resolveTier, selectWorker } from "./routing.js";
+import { NewTaskInputSchema } from "./new-task.js";
+import {
+  generateTaskId,
+  LONG_SPEC_CHARS,
+  NoWorkerError,
+  nextEscalation,
+  resolveNewTask,
+  resolveTier,
+  selectWorker,
+} from "./routing.js";
+import { TaskIdSchema } from "./task.js";
 
 const policy = parseConfig({
   version: 1,
@@ -153,5 +163,74 @@ describe("nextEscalation", () => {
         workers.filter((w) => w.id === "gemini"),
       ),
     ).toBeNull();
+  });
+});
+
+describe("resolveNewTask", () => {
+  const config = parseConfig({
+    version: 1,
+    workers: [
+      { id: "gemini", tiers: ["fast", "standard"] },
+      { id: "claude-opus", tiers: ["deep"] },
+      { id: "old", enabled: false },
+    ],
+    default_fallback_chain: ["gemini", "claude-opus"],
+    default_budgets: { mem_mb: 4096 },
+  });
+  const ids = { id: "t_1", now: "2026-12-05T10:00:00.000Z" };
+  const input = NewTaskInputSchema.parse({
+    title: "Fix",
+    spec: "Fix it.",
+    acceptance_commands: ["pnpm test"],
+  });
+
+  it("builds a queued task with the routed tier, worker and merged budgets", () => {
+    const task = resolveNewTask({ ...input, budgets: { cpus: 4 } }, config, ids);
+    expect(task).toMatchObject({
+      id: "t_1",
+      status: "queued",
+      tier: "standard",
+      tier_source: "policy",
+      worker: "gemini",
+      fallback_chain: ["claude-opus"],
+      attempts: 0,
+      created_at: ids.now,
+    });
+    expect(task.budgets).toMatchObject({ mem_mb: 4096, cpus: 4, timeout_s: 1_800 });
+  });
+
+  it("routes deep work to a deep worker", () => {
+    expect(resolveNewTask({ ...input, labels: ["ui"] }, config, ids)).toMatchObject({
+      tier: "deep",
+      worker: "claude-opus",
+    });
+  });
+
+  it("honours an explicit worker, using the default chain without it", () => {
+    expect(resolveNewTask({ ...input, worker: "claude-opus" }, config, ids)).toMatchObject({
+      worker: "claude-opus",
+      fallback_chain: ["gemini"],
+    });
+  });
+
+  it("refuses an unknown or disabled worker, and a tier nobody serves", () => {
+    expect(() => resolveNewTask({ ...input, worker: "old" }, config, ids)).toThrow(NoWorkerError);
+    expect(() => resolveNewTask({ ...input, worker: "nope" }, config, ids)).toThrow(
+      /not an enabled worker/,
+    );
+    expect(() => resolveNewTask(input, parseConfig({ version: 1 }), ids)).toThrow(
+      /No enabled worker serves the "standard" tier/,
+    );
+  });
+});
+
+describe("generateTaskId", () => {
+  it("produces valid, unique, time-ordered ids", () => {
+    const a = generateTaskId(1_000);
+    const b = generateTaskId(2_000);
+    expect(TaskIdSchema.safeParse(a).success).toBe(true);
+    expect(a).not.toBe(generateTaskId(1_000));
+    expect(a < b).toBe(true);
+    expect(generateTaskId(Date.UTC(2026, 0, 1)) < generateTaskId(Date.UTC(2027, 0, 1))).toBe(true);
   });
 });

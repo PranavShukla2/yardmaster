@@ -11,9 +11,12 @@ export type { YardmasterBus, YardmasterEvents } from "./events.js";
 export { type NewTaskInput, NewTaskInputSchema } from "./new-task.js";
 export { REDACTED, redact } from "./redact.js";
 export {
+  generateTaskId,
   HEURISTIC_LABEL_TIERS,
   LONG_SPEC_CHARS,
+  NoWorkerError,
   nextEscalation,
+  resolveNewTask,
   resolveTier,
   selectWorker,
 } from "./routing.js";
