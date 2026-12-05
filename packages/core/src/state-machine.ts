@@ -1,4 +1,4 @@
-import type { Feedback, Task } from "./task.js";
+import { type Feedback, type Task, TIERS, type Tier } from "./task.js";
 import type { TaskStatus } from "./task-status.js";
 
 /**
@@ -48,12 +48,19 @@ export interface TransitionOptions {
   now: string;
   /** Required when moving to "rejected": why the attempt was sent back. */
   feedback?: { source: Feedback["source"]; message: string };
+  /**
+   * Only for `rejected → queued`: move the task up to a higher tier and worker. Retries are
+   * counted per tier (ADR 0003), so this is allowed with retries used up and resets attempts.
+   */
+  escalation?: { tier: Tier; worker: string; fallback_chain: string[] };
 }
 
 /**
  * Returns a copy of `task` moved to `to`, or throws IllegalTransitionError. Side effects:
- * - `→ rejected` appends the feedback for the current attempt.
- * - `rejected → queued` counts a retry and is refused once `budgets.max_retries` is used up.
+ * - `→ rejected` appends feedback, numbered across the task's whole life.
+ * - `rejected → queued` counts a retry on the current tier and is refused once
+ *   `budgets.max_retries` is used up, unless it escalates to a higher tier, which resets the
+ *   count.
  * - `quota_exhausted → queued` moves to the next worker in the fallback chain, and is refused
  *   when the chain is empty.
  */
@@ -72,11 +79,27 @@ export function transition(task: Task, to: TaskStatus, options: TransitionOption
     }
     next.feedback = [
       ...task.feedback,
-      { attempt: task.attempts + 1, ...options.feedback, created_at: options.now },
+      // Numbered by position, not by `attempts`, which restarts at 0 after an escalation.
+      { attempt: task.feedback.length + 1, ...options.feedback, created_at: options.now },
     ];
   }
 
-  if (from === "rejected" && to === "queued") {
+  if (options.escalation && !(from === "rejected" && to === "queued")) {
+    throw new IllegalTransitionError(task.id, from, to, "only a rejected task can escalate");
+  }
+
+  if (from === "rejected" && to === "queued" && options.escalation) {
+    const { tier, worker, fallback_chain } = options.escalation;
+    if (TIERS.indexOf(tier) <= TIERS.indexOf(task.tier)) {
+      throw new IllegalTransitionError(
+        task.id,
+        from,
+        to,
+        `escalation must go up from "${task.tier}", not to "${tier}"`,
+      );
+    }
+    Object.assign(next, { tier, tier_source: "escalation", worker, fallback_chain, attempts: 0 });
+  } else if (from === "rejected" && to === "queued") {
     if (task.attempts >= task.budgets.max_retries) {
       throw new IllegalTransitionError(
         task.id,
