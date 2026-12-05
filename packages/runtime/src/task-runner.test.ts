@@ -112,6 +112,13 @@ describe("TaskRunner", () => {
     expect(done.result_summary).toBe('Worker "fake" exited with code 2.\nboom');
   });
 
+  it("refuses to run a Claude route and points at a Claude Code subagent", async () => {
+    const { runner } = setup(null, { worker: "claude-opus" });
+    const done = await runner.runAttempt("t_1");
+    expect(done.status).toBe("failed");
+    expect(done.result_summary).toMatch(/never runs itself.*subagent with model "opus"/);
+  });
+
   it("fails clearly when no adapter is registered for the worker", async () => {
     const { runner } = setup(null);
     const done = await runner.runAttempt("t_1");
