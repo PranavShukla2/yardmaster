@@ -13,6 +13,16 @@ describe("parseConfig", () => {
     });
     expect(config.monitor).toEqual({ host: "127.0.0.1", port: 4317, allow_remote: false });
     expect(config.api_key_mode.enabled).toBe(false);
+    expect(config.integration_branch).toBe("yardmaster-integration");
+  });
+
+  it("accepts safe integration branch names and refuses task-branch lookalikes", () => {
+    expect(
+      parseConfig({ version: 1, integration_branch: "ai/integration" }).integration_branch,
+    ).toBe("ai/integration");
+    for (const bad of ["yardmaster/t_1", "a..b", "-x", "x/", "x.lock", "a b", "a//b"]) {
+      expect(() => parseConfig({ version: 1, integration_branch: bad }), bad).toThrow(ConfigError);
+    }
   });
 
   it("accepts a full config", () => {
