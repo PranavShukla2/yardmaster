@@ -1,4 +1,5 @@
 export { type AppDeps, createApp } from "./app.js";
+export { DiskWatcher, type DiskWatcherOptions } from "./disk-watcher.js";
 export {
   attachEventStream,
   EVENTS_PATH,
