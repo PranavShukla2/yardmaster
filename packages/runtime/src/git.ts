@@ -8,6 +8,8 @@ export class GitError extends Error {
     readonly exitCode: number | null,
     readonly stderr: string,
     cwd: string,
+    /** What git printed before failing; some commands (e.g. merge-tree) report results here. */
+    readonly stdout = "",
   ) {
     super(
       `git ${args.join(" ")} failed in ${cwd} (exit ${exitCode}): ${stderr.trim() || "no output"}`,
@@ -32,7 +34,7 @@ export function git(cwd: string, args: readonly string[]): Promise<string> {
       (error, stdout, stderr) => {
         if (error) {
           const code = typeof error.code === "number" ? error.code : null;
-          reject(new GitError(args, code, stderr, cwd));
+          reject(new GitError(args, code, stderr, cwd, stdout));
         } else {
           resolve(stdout);
         }
