@@ -47,6 +47,10 @@ importers:
       zod:
         specifier: ^4.6.7
         version: 4.6.7
+    devDependencies:
+      '@yardmaster/monitor':
+        specifier: workspace:*
+        version: link:../monitor
 
   packages/monitor:
     dependencies:

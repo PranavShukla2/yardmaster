@@ -26,5 +26,8 @@
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@yardmaster/core": "workspace:*",
     "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@yardmaster/monitor": "workspace:*"
   }
 }

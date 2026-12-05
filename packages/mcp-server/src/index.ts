@@ -4,3 +4,4 @@ export {
   MonitorError,
   MonitorUnreachableError,
 } from "./monitor-client.js";
+export { createServer, SERVER_VERSION } from "./server.js";
