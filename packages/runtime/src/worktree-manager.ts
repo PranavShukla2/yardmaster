@@ -1,6 +1,6 @@
 import { appendFile, mkdir, readFile, realpath } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { TaskIdSchema } from "@yardmaster/core";
+import { type DiffStats, TaskIdSchema } from "@yardmaster/core";
 import { git, gitSucceeds } from "./git.js";
 
 /** A task's isolated checkout. */
@@ -73,6 +73,46 @@ export class WorktreeManager {
     ) {
       await git(this.repoDir, ["branch", "-D", branch]);
     }
+  }
+
+  /**
+   * Commits everything the worker changed (including new files) on the task branch and
+   * returns the commit sha, or null when nothing changed. Repo hooks and signing are skipped:
+   * this is Yardmaster's snapshot of untrusted output, and acceptance commands check it next.
+   */
+  async commitAll(taskId: string, message: string): Promise<string | null> {
+    const path = this.pathFor(taskId);
+    await git(path, ["add", "--all"]);
+    if (await gitSucceeds(path, ["diff", "--cached", "--quiet"])) return null;
+    await git(path, [
+      "-c",
+      "user.name=Yardmaster",
+      "-c",
+      "user.email=yardmaster@localhost",
+      "-c",
+      "commit.gpgsign=false",
+      "commit",
+      "--no-verify",
+      "--quiet",
+      "--message",
+      message,
+    ]);
+    return (await git(path, ["rev-parse", "HEAD"])).trim();
+  }
+
+  /** Size of the task branch's committed changes since it left `baseRef`. */
+  async diffStats(taskId: string, baseRef = "HEAD"): Promise<DiffStats> {
+    const out = await git(this.repoDir, ["diff", "--numstat", `${baseRef}...${branchFor(taskId)}`]);
+    const stats: DiffStats = { files_changed: 0, insertions: 0, deletions: 0 };
+    for (const line of out.split("\n")) {
+      const [added, deleted] = line.split("\t");
+      if (added === undefined || deleted === undefined) continue;
+      stats.files_changed += 1;
+      // Binary files report "-" for both counts: they count as a changed file with no lines.
+      stats.insertions += added === "-" ? 0 : Number(added);
+      stats.deletions += deleted === "-" ? 0 : Number(deleted);
+    }
+    return stats;
   }
 
   /** Task worktrees under this manager's root, as git reports them. */
