@@ -1,0 +1,30 @@
+{
+  "name": "@yardmaster/mcp-server",
+  "version": "0.0.0",
+  "private": true,
+  "description": "MCP tools that let Claude Code delegate tasks through the Yardmaster monitor.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": {
+      "@yardmaster/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "bin": {
+    "yardmaster-mcp": "./dist/main.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@yardmaster/core": "workspace:*",
+    "zod": "^4.6.7"
+  }
+}
