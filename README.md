@@ -39,7 +39,8 @@ engineer** and delegate work to other AI coding CLIs (Gemini CLI, OpenCode, Code
 | MCP server: `list_workers`, `delegate_task`, `task_status`, `task_diff`, `accept_task` (merges into an integration branch), `reject_task` | 🧪 (needs a running monitor; `yardmaster up` is 📋 M6) |
 | Monitor: task queue, REST API, WebSocket event stream (library only) | 🧪 (no daemon entrypoint yet) |
 | Disk cap enforcement (worktree size sampled, task stopped as `cap_exceeded`) | 🧪 (library only, no daemon yet) |
-| Claude Code hooks, live memory/CPU meters from `docker stats` | 📋 M4 |
+| Claude Code hooks → monitor (HTTP hooks; identity fields only) | 🧪 (not yet checked against a live session; install by hand until `yardmaster init`) |
+| Live memory/CPU meters from `docker stats` | 📋 M4 (#65) |
 | Web dashboard | 📋 M5 |
 | `yardmaster init / doctor / up` | 📋 M6 |
 
