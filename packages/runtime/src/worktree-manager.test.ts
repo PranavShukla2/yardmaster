@@ -100,3 +100,62 @@ describe("WorktreeManager", () => {
     expect(existsSync(join(wt.path, "feature.txt"))).toBe(true);
   });
 });
+
+describe("commitAll and diffStats", () => {
+  it("returns null and reports an empty diff when the worker changed nothing", async () => {
+    await manager.create("t_1");
+    expect(await manager.commitAll("t_1", "no-op")).toBeNull();
+    expect(await manager.diffStats("t_1", "main")).toEqual({
+      files_changed: 0,
+      insertions: 0,
+      deletions: 0,
+    });
+  });
+
+  it("commits new, modified, deleted and binary files and counts them", async () => {
+    const wt = await manager.create("t_1");
+    writeFileSync(join(wt.path, "README.md"), "hello\nworld\n");
+    writeFileSync(join(wt.path, "new.ts"), "a\nb\nc\n");
+    writeFileSync(join(wt.path, "logo.bin"), Buffer.from([0, 1, 2, 0, 255]));
+    const sha = await manager.commitAll("t_1", "yardmaster: attempt 1");
+    expect(sha).toMatch(/^[0-9a-f]{40}$/);
+    expect(repo.run("-C", wt.path, "status", "--porcelain")).toBe("");
+    expect(repo.run("log", "-1", "--format=%an|%s", "yardmaster/t_1").trim()).toBe(
+      "Yardmaster|yardmaster: attempt 1",
+    );
+    expect(await manager.diffStats("t_1", "main")).toEqual({
+      files_changed: 3,
+      insertions: 4,
+      deletions: 0,
+    });
+
+    repo.run("-C", wt.path, "rm", "-q", "new.ts");
+    await manager.commitAll("t_1", "yardmaster: attempt 2");
+    expect(await manager.diffStats("t_1", "main")).toEqual({
+      files_changed: 2,
+      insertions: 1,
+      deletions: 0,
+    });
+  });
+
+  it("skips repo hooks, so a failing hook can't block the snapshot", async () => {
+    writeFileSync(join(repo.dir, ".git/hooks/pre-commit"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+    const wt = await manager.create("t_1");
+    writeFileSync(join(wt.path, "x.txt"), "x\n");
+    expect(await manager.commitAll("t_1", "snapshot")).not.toBeNull();
+  });
+
+  it("measures only the branch's own changes when main moves on", async () => {
+    const wt = await manager.create("t_1");
+    writeFileSync(join(wt.path, "task.txt"), "t\n");
+    await manager.commitAll("t_1", "task");
+    writeFileSync(join(repo.dir, "main-only.txt"), "m\nm\n");
+    repo.run("add", "main-only.txt");
+    repo.run("commit", "-q", "-m", "main moves");
+    expect(await manager.diffStats("t_1", "main")).toEqual({
+      files_changed: 1,
+      insertions: 1,
+      deletions: 0,
+    });
+  });
+});
