@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { parseConfig } from "./config.js";
 import { NewTaskInputSchema } from "./new-task.js";
 import {
+  CLAUDE_ROUTES,
+  claudeModelFor,
   generateTaskId,
   LONG_SPEC_CHARS,
   NoWorkerError,
@@ -232,5 +234,19 @@ describe("generateTaskId", () => {
     expect(a).not.toBe(generateTaskId(1_000));
     expect(a < b).toBe(true);
     expect(generateTaskId(Date.UTC(2026, 0, 1)) < generateTaskId(Date.UTC(2027, 0, 1))).toBe(true);
+  });
+});
+
+describe("claudeModelFor", () => {
+  it("maps Claude routes to subagent models", () => {
+    expect(claudeModelFor("claude-opus")).toBe("opus");
+    expect(claudeModelFor("claude-sonnet")).toBe("sonnet");
+    expect(Object.keys(CLAUDE_ROUTES)).toEqual(["claude-sonnet", "claude-opus"]);
+  });
+
+  it("returns null for worker CLIs and lookalikes", () => {
+    for (const id of ["gemini", "fake", "claude", "claude-haiku", "toString", "__proto__"]) {
+      expect(claudeModelFor(id)).toBeNull();
+    }
   });
 });
