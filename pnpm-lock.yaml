@@ -23,6 +23,18 @@ importers:
 
   packages/adapters: {}
 
+  packages/cli:
+    dependencies:
+      '@yardmaster/adapters':
+        specifier: workspace:*
+        version: link:../adapters
+      '@yardmaster/core':
+        specifier: workspace:*
+        version: link:../core
+      '@yardmaster/monitor':
+        specifier: workspace:*
+        version: link:../monitor
+
   packages/core:
     dependencies:
       better-sqlite3:
