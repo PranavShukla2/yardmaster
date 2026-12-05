@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { z } from "zod";
 import { BudgetsSchema, TIERS, WorkerIdSchema } from "./task.js";
 
@@ -46,6 +47,15 @@ export const ConfigSchema = z
         port: z.int().min(1024).max(65_535).default(4317),
         /** Must be true to bind anywhere but loopback: the API can cancel and accept tasks. */
         allow_remote: z.boolean().default(false),
+      })
+      .prefault({}),
+    isolation: z
+      .strictObject({
+        /**
+         * Docker image acceptance commands run in, with the task's mem/cpu caps. null runs them
+         * on the host instead, and the dashboard shows "container isolation: unavailable".
+         */
+        image: z.string().trim().min(1).nullable().default(null),
       })
       .prefault({}),
     api_key_mode: z
@@ -103,4 +113,29 @@ export function parseConfig(raw: unknown, source = "yardmaster.config.json"): Co
     );
   }
   return result.data;
+}
+
+/**
+ * Reads and validates a config file. Every failure (missing file, bad JSON, invalid fields) is a
+ * ConfigError that says what to do next.
+ */
+export async function loadConfig(path: string): Promise<Config> {
+  let text: string;
+  try {
+    text = await readFile(path, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      throw new ConfigError(
+        `No config file at ${path}. Run \`yardmaster init\` to create one, or pass --config <path>.`,
+      );
+    }
+    throw error;
+  }
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch (error) {
+    throw new ConfigError(`${path} isn't valid JSON: ${(error as Error).message}`);
+  }
+  return parseConfig(raw, path);
 }
