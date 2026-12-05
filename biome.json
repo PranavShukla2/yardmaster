@@ -30,6 +30,9 @@
         "useImportType": "error",
         "useExportType": "error",
         "useNodejsImportProtocol": "error"
+      },
+      "complexity": {
+        "useLiteralKeys": "off"
       }
     }
   },
