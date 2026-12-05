@@ -6,10 +6,9 @@ the **monitor daemon**, which owns the task queue and runs the tasks
 ([ADR 0004](adr/0004-tasks-run-in-the-monitor.md)). Delegated work therefore keeps running after
 you close Claude Code.
 
-> **Status: 🧪 experimental.** The tools work against the monitor's API and are covered by tests.
-> But `yardmaster up`, the command that starts the monitor, is still planned (M6). Until it ships,
-> every tool answers "Can't reach the Yardmaster monitor". The real worker adapters (Gemini,
-> OpenCode, Codex) are also still planned. See the feature table in the [README](../README.md).
+> **Status: 🧪 experimental.** The tools and the monitor are tested end to end, but only against
+> the built-in fake worker. The real worker adapters (Gemini, OpenCode, Codex) are still planned.
+> See the feature table in the [README](../README.md).
 
 ## Register the server
 
@@ -40,6 +39,19 @@ claude mcp add yardmaster -e YARDMASTER_MONITOR_URL=http://127.0.0.1:5000 \
 ```
 
 Check it with `claude mcp list`, or run `/mcp` inside a session.
+
+## Start the monitor
+
+The tools need the monitor running. Start it from your repository; it reads
+`yardmaster.config.json` there and keeps running until Ctrl-C:
+
+```sh
+node /path/to/yardmaster/packages/cli/dist/main.js up
+# options: --config <path>  --repo <dir>  --db <path>  --concurrency <n>
+```
+
+Tasks keep their state in `.yardmaster/yardmaster.db` inside the repo; add `.yardmaster/` to your
+`.gitignore` (`yardmaster init` will do this once it lands).
 
 ## Tools
 
@@ -121,7 +133,7 @@ It is done only when these pass: pnpm test.
 ## Troubleshooting
 
 - **"Can't reach the Yardmaster monitor at …"**: the monitor isn't running, or it is listening
-  somewhere else. Start it (`yardmaster up` once M6 lands), or set `YARDMASTER_MONITOR_URL`.
+  somewhere else. Start it with `yardmaster up`, or set `YARDMASTER_MONITOR_URL`.
 - **"No enabled worker serves the … tier or above"**: add a worker for that tier to `workers` in
   `yardmaster.config.json`, or pass a lower `tier`.
 - **`accept_task` reports a conflict**: reject the task with feedback asking the worker to
