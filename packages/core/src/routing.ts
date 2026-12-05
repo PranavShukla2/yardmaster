@@ -93,6 +93,22 @@ export function nextEscalation(
   return null;
 }
 
+/**
+ * Worker ids that name a Claude Code subagent route, mapped to the subagent's `model:`.
+ * Yardmaster never runs these itself: it returns the route and Claude Code launches its own
+ * subagent (ADR 0003, CLAUDE.md §2.1–2.2).
+ */
+export const CLAUDE_ROUTES = { "claude-sonnet": "sonnet", "claude-opus": "opus" } as const;
+/** A Claude Code subagent model a Claude route maps to. */
+export type ClaudeModel = (typeof CLAUDE_ROUTES)[keyof typeof CLAUDE_ROUTES];
+
+/** The subagent model for a Claude route, or null when the worker is a CLI Yardmaster runs. */
+export function claudeModelFor(worker: string): ClaudeModel | null {
+  return Object.hasOwn(CLAUDE_ROUTES, worker)
+    ? CLAUDE_ROUTES[worker as keyof typeof CLAUDE_ROUTES]
+    : null;
+}
+
 /** Thrown when no configured worker can take a new task. The message says what to change. */
 export class NoWorkerError extends Error {
   override readonly name = "NoWorkerError";
