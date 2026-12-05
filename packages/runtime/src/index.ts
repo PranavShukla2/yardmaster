@@ -1,4 +1,10 @@
 export {
+  type AcceptanceCommandResult,
+  type AcceptanceOptions,
+  type AcceptanceResult,
+  runAcceptance,
+} from "./acceptance.js";
+export {
   type CommandExecutor,
   type ExecOptions,
   type ExecResult,
