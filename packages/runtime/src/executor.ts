@@ -18,6 +18,8 @@ export interface ExecResult {
   signal: string | null;
   timedOut: boolean;
   aborted: boolean;
+  /** True when the container was killed for exceeding its memory cap. */
+  oomKilled?: boolean;
   durationMs: number;
 }
 
