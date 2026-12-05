@@ -1,0 +1,94 @@
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { FakeAdapter } from "@yardmaster/adapters";
+import { parseConfig } from "@yardmaster/core";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { type RunningMonitor, startMonitor } from "./daemon.js";
+
+let repo: string;
+let monitor: RunningMonitor | undefined;
+const git = (...args: string[]) => execFileSync("git", args, { cwd: repo, encoding: "utf8" });
+
+beforeEach(() => {
+  repo = realpathSync(mkdtempSync(join(tmpdir(), "yardmaster-daemon-")));
+  git("init", "-q", "-b", "main");
+  git("config", "user.name", "Test");
+  git("config", "user.email", "test@example.invalid");
+  git("config", "commit.gpgsign", "false");
+  writeFileSync(join(repo, "README.md"), "hello\n");
+  git("add", "README.md");
+  git("commit", "-q", "-m", "init");
+});
+afterEach(async () => {
+  await monitor?.close();
+  monitor = undefined;
+  rmSync(repo, { recursive: true, force: true });
+});
+
+const config = parseConfig({ version: 1, workers: [{ id: "fake", tiers: ["standard"] }] });
+const start = (overrides: Partial<Parameters<typeof startMonitor>[0]> = {}) =>
+  startMonitor({
+    config,
+    repoDir: repo,
+    dbPath: join(repo, ".yardmaster", "yardmaster.db"),
+    adapters: new Map([
+      ["fake", new FakeAdapter({ script: { files: { "greeting.txt": "hello\n" } } })],
+    ]),
+    port: 0,
+    log: () => undefined,
+    ...overrides,
+  });
+
+describe("startMonitor", () => {
+  it("runs a delegated task end to end and merges it on accept", async () => {
+    monitor = await start();
+    expect(monitor.isolation).toBe("none");
+    const api = (path: string, body?: object) =>
+      fetch(`${monitor?.url}${path}`, {
+        method: body ? "POST" : "GET",
+        ...(body
+          ? { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }
+          : {}),
+      });
+
+    const created = await api("/api/tasks", {
+      title: "Add greeting",
+      spec: "Create greeting.txt containing hello.",
+      acceptance_commands: ["grep -q hello greeting.txt"],
+    });
+    expect(created.status).toBe(201);
+    const { id } = (await created.json()) as { id: string };
+
+    await vi.waitFor(
+      async () => {
+        const { task } = (await (await api(`/api/tasks/${id}`)).json()) as {
+          task: { status: string };
+        };
+        expect(task.status).toBe("needs_review");
+      },
+      { timeout: 10_000, interval: 100 },
+    );
+    expect(await (await api(`/api/tasks/${id}/diff`)).text()).toContain("+hello");
+
+    const accepted = await api(`/api/tasks/${id}/accept`, {});
+    expect(await accepted.json()).toMatchObject({ status: "accepted" });
+    expect(git("show", "yardmaster-integration:greeting.txt")).toBe("hello\n");
+    expect(git("worktree", "list")).not.toContain(id);
+    expect(git("branch", "--show-current").trim()).toBe("main");
+  });
+
+  it("refuses to start outside a git repo or with Docker unavailable", async () => {
+    const plain = realpathSync(mkdtempSync(join(tmpdir(), "yardmaster-plain-")));
+    try {
+      await expect(start({ repoDir: plain })).rejects.toThrow(/not a git repository/);
+    } finally {
+      rmSync(plain, { recursive: true, force: true });
+    }
+    const docker = parseConfig({ version: 1, isolation: { image: "node:24" } });
+    await expect(start({ config: docker, dockerAvailable: async () => false })).rejects.toThrow(
+      /Docker isn't answering/,
+    );
+  });
+});
