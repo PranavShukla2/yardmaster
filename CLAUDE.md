@@ -48,9 +48,9 @@ yardmaster/
 │   ├── core/        Task model, state machine, SQLite store, event bus, config schema (zod)
 │   ├── adapters/    One adapter per worker CLI + a fake adapter for tests
 │   ├── runtime/     Worktree manager, Docker runner (caps), acceptance-command runner
-│   ├── mcp-server/  MCP tools exposed to Claude Code
-│   ├── monitor/     Daemon: ingests events + Claude Code hook events, enforces caps,
-│   │                polls docker stats, serves REST + WebSocket
+│   ├── mcp-server/  MCP tools exposed to Claude Code; a thin client of the monitor's API
+│   ├── monitor/     Daemon: owns the task queue and runs tasks (ADR 0004), ingests events +
+│   │                Claude Code hook events, enforces caps, polls docker stats, serves REST + WebSocket
 │   ├── dashboard/   Vite + React + TypeScript UI
 │   └── cli/         `yardmaster init | doctor | up | status`
 ├── hooks/           Claude Code hook scripts that POST events to the monitor
