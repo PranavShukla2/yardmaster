@@ -4,10 +4,10 @@
 reports session and subagent activity to the Yardmaster monitor, so the dashboard can show what
 Claude Code's own subagents are doing next to the tasks delegated to other CLIs.
 
-**Nothing installs it automatically.** `yardmaster init` (📋 M6) will offer to merge it into your
-Claude Code settings and ask for your consent first. Until then, you can copy the `hooks` block by
-hand into `.claude/settings.local.json` (just you, this project) or `.claude/settings.json`
-(shared with the project).
+**Nothing installs it automatically.** `yardmaster init` offers to add these hooks to
+`.claude/settings.local.json` (just you, this project), and asks for your consent first. It keeps
+every hook you already have and never adds ours twice. You can also copy the `hooks` block by
+hand, into that file or into `.claude/settings.json` (shared with the project).
 
 ## What it does
 

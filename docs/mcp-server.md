@@ -40,6 +40,25 @@ claude mcp add yardmaster -e YARDMASTER_MONITOR_URL=http://127.0.0.1:5000 \
 
 Check it with `claude mcp list`, or run `/mcp` inside a session.
 
+## Quick setup with `yardmaster init`
+
+From your repository, run:
+
+```sh
+node /path/to/yardmaster/packages/cli/dist/main.js init
+```
+
+It writes a starter `yardmaster.config.json` that routes standard work to Claude Sonnet and deep
+work to Claude Opus, so it works with only Claude Code installed. Then it asks before each of
+these steps (`--yes` accepts all of them):
+
+- add `.yardmaster/` to `.gitignore`;
+- run the `claude mcp add` command above for you;
+- add the dashboard's Claude Code hooks to `.claude/settings.local.json`.
+
+Without a terminal attached, it skips those steps and prints how to do each one by hand.
+`yardmaster doctor` then checks the result.
+
 ## Start the monitor
 
 The tools need the monitor running. Start it from your repository; it reads
@@ -50,8 +69,8 @@ node /path/to/yardmaster/packages/cli/dist/main.js up
 # options: --config <path>  --repo <dir>  --db <path>  --concurrency <n>
 ```
 
-Tasks keep their state in `.yardmaster/yardmaster.db` inside the repo; add `.yardmaster/` to your
-`.gitignore` (`yardmaster init` will do this once it lands).
+Tasks keep their state in `.yardmaster/yardmaster.db` inside the repo. `yardmaster init` offers to
+add `.yardmaster/` to your `.gitignore`.
 
 ## Tools
 
