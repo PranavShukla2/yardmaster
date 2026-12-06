@@ -1,7 +1,8 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { IntegrationError, mergeIntoIntegration } from "./integration.js";
+import { HostExecutor } from "./executor.js";
+import { checkIntegration, IntegrationError, mergeIntoIntegration } from "./integration.js";
 import { makeTestRepo } from "./test-repo.js";
 
 let repo: ReturnType<typeof makeTestRepo>;
@@ -86,5 +87,31 @@ describe("mergeIntoIntegration", () => {
         message: "m",
       }),
     ).rejects.toThrow(/not a valid branch name/);
+  });
+});
+
+describe("checkIntegration", () => {
+  const check = (commit: string, commands: string[]) =>
+    checkIntegration({
+      repoDir: repo.dir,
+      scratchRoot: join(repo.dir, ".yardmaster", "worktrees"),
+      commit,
+      commands,
+      executor: new HostExecutor(),
+      timeoutS: 30,
+    });
+
+  it("runs acceptance on the merged commit and cleans up its checkout", async () => {
+    branchWith("yardmaster/t_1", { "a.txt": "a\n" });
+    branchWith("yardmaster/t_2", { "b.txt": "b\n" });
+    await merge("yardmaster/t_1");
+    const result = await merge("yardmaster/t_2");
+    const commit = result.merged ? result.commit : "";
+    expect((await check(commit, ["test -f a.txt", "test -f b.txt"])).passed).toBe(true);
+    const broken = await check(commit, ["test -f c.txt"]);
+    expect(broken.passed).toBe(false);
+    expect(broken.feedback).toMatch(/test -f c.txt/);
+    expect(repo.run("worktree", "list")).not.toMatch(/_integration/);
+    expect(repo.run("branch", "--list")).not.toMatch(/_integration/);
   });
 });

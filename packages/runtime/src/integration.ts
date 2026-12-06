@@ -1,3 +1,7 @@
+import { mkdir, rm } from "node:fs/promises";
+import { join } from "node:path";
+import { type AcceptanceResult, runAcceptance } from "./acceptance.js";
+import type { CommandExecutor } from "./executor.js";
 import { GitError, git, gitSucceeds } from "./git.js";
 
 /** What merging a task branch into the integration branch did. */
@@ -111,3 +115,46 @@ async function revParse(repoDir: string, rev: string): Promise<string> {
 }
 
 const firstLine = (s: string) => s.split("\n")[0]?.trim() ?? "";
+
+/** Options for checkIntegration. */
+export interface IntegrationCheckOptions {
+  repoDir: string;
+  /** Folder for the scratch checkout, e.g. the WorktreeManager root. */
+  scratchRoot: string;
+  /** The integration commit to check. */
+  commit: string;
+  commands: readonly string[];
+  executor: CommandExecutor;
+  timeoutS: number;
+  signal?: AbortSignal;
+}
+
+/**
+ * Runs acceptance commands against an integration commit in a throwaway detached worktree, so
+ * two tasks that each passed alone are also checked together (#77). The checkout is always
+ * removed afterwards, and no branch is created or moved.
+ */
+export async function checkIntegration(
+  options: IntegrationCheckOptions,
+): Promise<AcceptanceResult> {
+  const { repoDir, commit } = options;
+  // A leading "_" can't be a task id, so this never collides with a task's worktree.
+  const path = join(options.scratchRoot, `_integration-${commit.slice(0, 12)}`);
+  await mkdir(options.scratchRoot, { recursive: true });
+  await git(repoDir, ["worktree", "add", "--force", "--detach", path, commit]);
+  try {
+    return await runAcceptance(options.executor, {
+      cwd: path,
+      commands: options.commands,
+      commandTimeoutS: options.timeoutS,
+      totalTimeoutS: options.timeoutS,
+      ...(options.signal ? { signal: options.signal } : {}),
+    });
+  } finally {
+    await git(repoDir, ["worktree", "remove", "--force", path]).catch(() =>
+      // Already gone (e.g. removed by hand); deleting the folder and pruning is enough.
+      rm(path, { recursive: true, force: true }),
+    );
+    await git(repoDir, ["worktree", "prune"]);
+  }
+}

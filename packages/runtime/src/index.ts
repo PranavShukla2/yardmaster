@@ -20,6 +20,8 @@ export {
 } from "./executor.js";
 export { GitError, git, gitSucceeds } from "./git.js";
 export {
+  checkIntegration,
+  type IntegrationCheckOptions,
   IntegrationError,
   type IntegrationResult,
   type MergeOptions,
