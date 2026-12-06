@@ -25,6 +25,7 @@
   "dependencies": {
     "@yardmaster/adapters": "workspace:*",
     "@yardmaster/core": "workspace:*",
-    "@yardmaster/monitor": "workspace:*"
+    "@yardmaster/monitor": "workspace:*",
+    "@yardmaster/runtime": "workspace:*"
   }
 }

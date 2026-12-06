@@ -182,7 +182,8 @@ export async function startMonitor(options: MonitorOptions): Promise<RunningMoni
   };
 }
 
-async function dockerAnswers(): Promise<boolean> {
+/** True when the Docker daemon answers `docker info` within 10 s. */
+export async function dockerAnswers(): Promise<boolean> {
   try {
     await promisify(execFile)("docker", ["info", "--format", "{{.ServerVersion}}"], {
       timeout: 10_000,
