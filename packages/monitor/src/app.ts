@@ -16,6 +16,7 @@ import { handoffFor, IntegrationError, type IntegrationResult } from "@yardmaste
 import Fastify, { type FastifyInstance } from "fastify";
 import { ZodError, z } from "zod";
 import { registerClaudeHooks } from "./claude-hooks.js";
+import type { IntegrationState } from "./integration-watch.js";
 import { refuseReason } from "./request-guard.js";
 import { SubmitError } from "./scheduler.js";
 import type { WorkerStatus } from "./workers.js";
@@ -38,6 +39,8 @@ export interface AppDeps {
    * cleans up its worktree once merged.
    */
   accept: (task: Task) => Promise<IntegrationResult>;
+  /** The integration branch's latest re-check (IntegrationWatch, #77). */
+  integration?: () => IntegrationState;
   /** Every configured worker with its health (workerStatuses). */
   workers: () => Promise<WorkerStatus[]>;
   /** Where Claude Code hook events are republished. */
@@ -107,6 +110,12 @@ export function createApp(deps: AppDeps): FastifyInstance {
   });
 
   app.get("/api/workers", async () => deps.workers());
+
+  app.get("/api/integration", async () =>
+    deps.integration
+      ? deps.integration()
+      : { status: "unknown", branch: deps.config.integration_branch },
+  );
 
   /** Where a task would go, without creating it; a Claude route is Claude Code's to run. */
   app.post("/api/route", async (request) => {

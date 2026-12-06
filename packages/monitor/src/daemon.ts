@@ -7,11 +7,13 @@ import {
   type Config,
   EventBus,
   openDatabase,
+  type Task,
   TaskStore,
   type YardmasterEvents,
 } from "@yardmaster/core";
 import {
   type CommandExecutor,
+  checkIntegration,
   DockerExecutor,
   gitSucceeds,
   HostExecutor,
@@ -22,6 +24,7 @@ import {
 import { createApp } from "./app.js";
 import { DiskWatcher } from "./disk-watcher.js";
 import { attachEventStream } from "./event-stream.js";
+import { IntegrationWatch } from "./integration-watch.js";
 import { Scheduler } from "./scheduler.js";
 import { workerStatuses } from "./workers.js";
 
@@ -85,20 +88,21 @@ export async function startMonitor(options: MonitorOptions): Promise<RunningMoni
   const worktrees = new WorktreeManager({ repoDir });
   const user =
     process.getuid && process.getgid ? `${process.getuid()}:${process.getgid()}` : undefined;
+  const executorFor = (task: Task): CommandExecutor =>
+    image
+      ? new DockerExecutor({
+          image,
+          memMb: task.budgets.mem_mb,
+          cpus: task.budgets.cpus,
+          ...(user ? { user } : {}),
+        })
+      : new HostExecutor();
   const runner = new TaskRunner({
     store,
     worktrees,
     adapters,
     bus,
-    executorFor: (task): CommandExecutor =>
-      image
-        ? new DockerExecutor({
-            image,
-            memMb: task.budgets.mem_mb,
-            cpus: task.budgets.cpus,
-            ...(user ? { user } : {}),
-          })
-        : new HostExecutor(),
+    executorFor,
     routing: {
       workers: config.workers,
       escalateAfterFailures: config.tier_policy.escalate_after_failures,
@@ -111,6 +115,23 @@ export async function startMonitor(options: MonitorOptions): Promise<RunningMoni
     bus,
   });
   const watcher = new DiskWatcher({ store, scheduler, bus });
+  const integration = new IntegrationWatch({
+    branch: config.integration_branch,
+    bus,
+    log,
+    check: (commit, task, signal) =>
+      checkIntegration({
+        repoDir,
+        scratchRoot: worktrees.root,
+        commit,
+        commands: config.integration_commands.length
+          ? config.integration_commands
+          : task.acceptance_commands,
+        executor: executorFor(task),
+        timeoutS: task.budgets.timeout_s,
+        signal,
+      }),
+  });
 
   const app = createApp({
     store,
@@ -120,6 +141,7 @@ export async function startMonitor(options: MonitorOptions): Promise<RunningMoni
     requeueOrFail: (id) => runner.requeueOrFail(id),
     diff: (id) => worktrees.diff(id),
     workers: () => workerStatuses(config, adapters),
+    integration: () => integration.state,
     accept: async (task) => {
       const result = await mergeIntoIntegration({
         repoDir,
@@ -129,6 +151,7 @@ export async function startMonitor(options: MonitorOptions): Promise<RunningMoni
       });
       // The branch stays for history; only the checkout goes.
       if (result.merged) {
+        integration.schedule(result.commit, task);
         await worktrees.remove(task.id).catch((error: unknown) => {
           log(`[yardmaster] couldn't remove the worktree of ${task.id}: ${String(error)}`);
         });
@@ -150,6 +173,7 @@ export async function startMonitor(options: MonitorOptions): Promise<RunningMoni
     isolation: image ? "container" : "none",
     async close() {
       watcher.stop();
+      await integration.stop();
       await scheduler.stop();
       await stream.close();
       await app.close();
