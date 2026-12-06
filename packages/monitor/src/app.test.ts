@@ -3,13 +3,14 @@ import { IntegrationError } from "@yardmaster/runtime";
 import type { FastifyInstance } from "fastify";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type AppDeps, createApp } from "./app.js";
+import { SubmitError } from "./scheduler.js";
 
 const T = "2026-12-05T10:00:00.000Z";
 let store: TaskStore;
 let app: FastifyInstance;
 const local = { host: "127.0.0.1:4317" };
 
-function add(id: string, created_at = T) {
+function add(id: string, created_at = T, worker = "fake") {
   store.insert({
     id,
     title: id,
@@ -17,7 +18,7 @@ function add(id: string, created_at = T) {
     acceptance_commands: ["true"],
     tier: "standard",
     tier_source: "heuristic",
-    worker: "fake",
+    worker,
     fallback_chain: [],
     status: "queued",
     branch: null,
@@ -41,12 +42,17 @@ const workersConfig = parseConfig({
 });
 const tick = vi.fn();
 let accept: AppDeps["accept"];
+let submit: (id: string) => void;
 
 function makeApp(config: Config = workersConfig): FastifyInstance {
   return createApp({
     store,
     config,
-    scheduler: { tick, cancel: async (id) => store.transition(id, "cancelled") },
+    scheduler: {
+      tick,
+      cancel: async (id) => store.transition(id, "cancelled"),
+      submit: (id) => submit(id),
+    },
     requeueOrFail: (id) => store.transition(id, "queued"),
     diff: async (id) => `diff --git a/x b/x\n+change for ${id}\n`,
     accept: async (task) => accept(task),
@@ -67,6 +73,9 @@ function makeApp(config: Config = workersConfig): FastifyInstance {
 beforeEach(() => {
   store = new TaskStore(openDatabase(":memory:"));
   tick.mockClear();
+  submit = (id) => {
+    store.transition(id, "verifying");
+  };
   accept = async () => ({ merged: true, commit: "0123456789abcdef0123456789abcdef01234567" });
   app = makeApp();
 });
@@ -201,12 +210,41 @@ describe("monitor API: writes", () => {
     expect(store.list()).toHaveLength(0);
   });
 
-  it("never queues a task on a Claude route", async () => {
+  it("queues Claude-routed tasks like any other (ADR 0006)", async () => {
     const res = await post("/api/tasks", uiTask);
-    expect(res.statusCode).toBe(422);
-    expect(res.json().error).toMatch(/never runs itself.*model "opus"/);
-    expect(store.list()).toHaveLength(0);
-    expect(tick).not.toHaveBeenCalled();
+    expect(res.statusCode).toBe(201);
+    expect(res.json()).toMatchObject({ worker: "claude-opus", status: "queued" });
+    expect(tick).toHaveBeenCalledOnce();
+  });
+
+  it("shows the hand-off for a task parked for Claude Code", async () => {
+    add("p", T, "claude-opus");
+    store.update("p", { worktree_path: "/repo/.yardmaster/worktrees/p" });
+    store.transition("p", "running");
+    const { handoff } = (await app.inject({ url: "/api/tasks/p", headers: local })).json();
+    expect(handoff).toMatchObject({
+      model: "opus",
+      worktree_path: "/repo/.yardmaster/worktrees/p",
+    });
+    expect(handoff.prompt).toContain("Edit files only inside /repo/.yardmaster/worktrees/p");
+    add("q");
+    expect((await app.inject({ url: "/api/tasks/q", headers: local })).json().handoff).toBeNull();
+  });
+
+  it("submits a hand-off for verification, or explains why it can't", async () => {
+    add("p", T, "claude-opus");
+    store.update("p", { worktree_path: "/wt/p" });
+    store.transition("p", "running");
+    const res = await post("/api/tasks/p/submit");
+    expect(res.statusCode).toBe(202);
+    expect(res.json().status).toBe("verifying");
+    submit = () => {
+      throw new SubmitError("Task q isn't waiting for Claude Code.");
+    };
+    add("q");
+    const refused = await post("/api/tasks/q/submit");
+    expect(refused.statusCode).toBe(409);
+    expect(refused.json().error).toMatch(/isn't waiting for Claude Code/);
   });
 
   it("rejects invalid input and unservable tiers with readable errors", async () => {
