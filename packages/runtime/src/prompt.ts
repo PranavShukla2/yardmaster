@@ -2,9 +2,13 @@ import type { Task } from "@yardmaster/core";
 
 /**
  * The instruction a worker CLI receives for one attempt: the spec, the acceptance commands it
- * will be judged by, the sandbox rules, and every earlier piece of feedback.
+ * will be judged by, the sandbox rules, and every earlier piece of feedback. `workdir` names the
+ * worktree for a worker that doesn't start inside it (a Claude Code subagent).
  */
-export function buildPrompt(task: Task): string {
+export function buildPrompt(task: Task, options: { workdir?: string } = {}): string {
+  const where = options.workdir
+    ? `- Edit files only inside ${options.workdir}; it is a dedicated git worktree for this task. Run the acceptance commands from there.`
+    : "- Edit files only inside the current directory; it is a dedicated git worktree for this task.";
   const parts = [
     `Task ${task.id}: ${task.title}`,
     task.spec,
@@ -14,7 +18,7 @@ export function buildPrompt(task: Task): string {
     ].join("\n"),
     [
       "Rules:",
-      "- Edit files only inside the current directory; it is a dedicated git worktree for this task.",
+      where,
       "- Do not commit, push, or change git configuration. Yardmaster snapshots your changes.",
       "- Do not read, print or copy credentials, tokens or environment secrets.",
     ].join("\n"),

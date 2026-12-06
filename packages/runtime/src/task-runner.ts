@@ -1,5 +1,7 @@
 import type { FailureKind, WorkerAdapter, WorkerEvent } from "@yardmaster/adapters";
 import {
+  awaitingClaude,
+  type ClaudeModel,
   type Config,
   claudeModelFor,
   nextEscalation,
@@ -28,6 +30,30 @@ export interface TaskRunnerDeps {
   deadline?: (ms: number) => AbortSignal;
   /** Enables tier escalation after rejections (ADR 0003). Without it, tasks stay on their tier. */
   routing?: { workers: Config["workers"]; escalateAfterFailures: number };
+}
+
+/** Thrown when submitHandoff is called for a task that isn't parked for Claude Code. */
+export class HandoffError extends Error {
+  override readonly name = "HandoffError";
+}
+
+/** What Claude Code needs to run a parked task in its own subagent. */
+export interface Handoff {
+  model: ClaudeModel;
+  worktree_path: string;
+  /** The full instruction for the subagent, including earlier feedback. */
+  prompt: string;
+}
+
+/** The hand-off for a task parked for Claude Code, or null for any other task. */
+export function handoffFor(task: Task): Handoff | null {
+  const model = claudeModelFor(task.worker);
+  if (!model || !awaitingClaude(task) || !task.worktree_path) return null;
+  return {
+    model,
+    worktree_path: task.worktree_path,
+    prompt: buildPrompt(task, { workdir: task.worktree_path }),
+  };
 }
 
 /** How many output lines go into a failure summary. */
@@ -67,21 +93,53 @@ export class TaskRunner {
     store.update(queued.id, { branch: worktree.branch, worktree_path: worktree.path });
     const task = store.transition(queued.id, "running");
 
+    const model = claudeModelFor(task.worker);
+    if (model) {
+      // Yardmaster never runs Claude (CLAUDE.md §2.1–2.2): park the task in running for a Claude
+      // Code subagent, which hands the work back through submitHandoff (ADR 0006).
+      this.#log(
+        task.id,
+        "system",
+        `waiting for a Claude Code subagent (model "${model}") to work in ${worktree.path}`,
+      );
+      return task;
+    }
     const adapter = this.deps.adapters.get(task.worker);
     if (!adapter) {
-      const model = claudeModelFor(task.worker);
       return this.#fail(
         task.id,
-        model
-          ? `This task is routed to "${task.worker}", which Yardmaster never runs itself. Hand it to a Claude Code subagent with model "${model}" instead (CLAUDE.md §2.2).`
-          : `No adapter is registered for worker "${task.worker}". Check the workers list in yardmaster.config.json.`,
+        `No adapter is registered for worker "${task.worker}". Check the workers list in yardmaster.config.json.`,
       );
     }
 
     const run = await this.#runWorker(adapter, task, worktree.path, signal);
     if (signal.aborted) return this.#stopped(task.id, signal);
     if (run.exitCode !== 0) return this.#handleWorkerFailure(adapter, task, run);
+    return this.#verify(task, worktree.path, signal);
+  }
 
+  /**
+   * Takes back a task a Claude Code subagent worked on (ADR 0006): snapshots the worktree and
+   * runs acceptance exactly as for a CLI worker. Throws HandoffError unless the task is parked
+   * for Claude Code.
+   */
+  async submitHandoff(
+    taskId: string,
+    signal: AbortSignal = new AbortController().signal,
+  ): Promise<Task> {
+    const task = this.deps.store.require(taskId);
+    if (!awaitingClaude(task) || !task.worktree_path) {
+      throw new HandoffError(
+        `Task ${taskId} isn't waiting for Claude Code (it is "${task.status}" on "${task.worker}").`,
+      );
+    }
+    this.#log(task.id, "system", "Claude Code submitted its work; verifying");
+    return this.#verify(task, task.worktree_path, signal);
+  }
+
+  /** Commits the attempt's changes and runs acceptance: needs_review, or rejected and requeued. */
+  async #verify(task: Task, worktreePath: string, signal: AbortSignal): Promise<Task> {
+    const { store, worktrees } = this.deps;
     await worktrees.commitAll(task.id, `yardmaster: ${task.id} attempt ${task.attempts + 1}`);
     store.update(task.id, {
       diff_stats: await worktrees.diffStats(task.id, this.deps.baseRef ?? "HEAD"),
@@ -89,7 +147,7 @@ export class TaskRunner {
     const verifying = store.transition(task.id, "verifying");
 
     const acceptance = await runAcceptance(this.deps.executorFor(verifying), {
-      cwd: worktree.path,
+      cwd: worktreePath,
       commands: verifying.acceptance_commands,
       commandTimeoutS: verifying.budgets.timeout_s,
       totalTimeoutS: verifying.budgets.timeout_s,

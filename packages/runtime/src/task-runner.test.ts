@@ -1,3 +1,5 @@
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { FakeAdapter, type FakeAdapterOptions } from "@yardmaster/adapters";
 import {
   BudgetsSchema,
@@ -10,7 +12,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { CapExceeded } from "./caps.js";
 import { HostExecutor } from "./executor.js";
-import { TaskRunner } from "./task-runner.js";
+import { HandoffError, handoffFor, TaskRunner } from "./task-runner.js";
 import { makeTestRepo } from "./test-repo.js";
 import { WorktreeManager } from "./worktree-manager.js";
 
@@ -113,11 +115,44 @@ describe("TaskRunner", () => {
     expect(done.result_summary).toBe('Worker "fake" exited with code 2.\nboom');
   });
 
-  it("refuses to run a Claude route and points at a Claude Code subagent", async () => {
-    const { runner } = setup(null, { worker: "claude-opus" });
-    const done = await runner.runAttempt("t_1");
-    expect(done.status).toBe("failed");
-    expect(done.result_summary).toMatch(/never runs itself.*subagent with model "opus"/);
+  describe("Claude Code hand-off (ADR 0006)", () => {
+    const claude = { worker: "claude-opus", tier: "deep" as const };
+
+    it("parks a Claude-routed task in running with a ready worktree", async () => {
+      const { runner } = setup(null, claude);
+      const parked = await runner.runAttempt("t_1");
+      expect(parked.status).toBe("running");
+      expect(parked.worktree_path).toBeTruthy();
+      const handoff = handoffFor(parked);
+      expect(handoff).toMatchObject({ model: "opus", worktree_path: parked.worktree_path });
+      expect(handoff?.prompt).toContain(`Edit files only inside ${parked.worktree_path}`);
+      expect(handoff?.prompt).toContain("`grep -q hello greeting.txt`");
+    });
+
+    it("verifies submitted work like any other attempt", async () => {
+      const { runner } = setup(null, claude);
+      const parked = await runner.runAttempt("t_1");
+      writeFileSync(join(parked.worktree_path ?? "", "greeting.txt"), "hello\n");
+      const done = await runner.submitHandoff("t_1");
+      expect(done).toMatchObject({ status: "needs_review", diff_stats: { files_changed: 1 } });
+      expect(handoffFor(done)).toBeNull();
+    });
+
+    it("sends failing work back to the queue with acceptance feedback", async () => {
+      const { runner } = setup(null, claude);
+      await runner.runAttempt("t_1");
+      const back = await runner.submitHandoff("t_1");
+      expect(back).toMatchObject({ status: "queued", attempts: 1 });
+      expect(back.feedback[0]?.source).toBe("acceptance");
+      const again = await runner.runAttempt("t_1");
+      expect(handoffFor(again)?.prompt).toContain("Attempt 1 (acceptance):");
+    });
+
+    it("refuses to take back a task that isn't parked for Claude Code", async () => {
+      const { runner } = setup({ script: {} });
+      await expect(runner.submitHandoff("t_1")).rejects.toThrow(HandoffError);
+      await expect(runner.submitHandoff("t_1")).rejects.toThrow(/isn't waiting for Claude Code/);
+    });
   });
 
   it("fails clearly when no adapter is registered for the worker", async () => {
