@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { parseConfig } from "./config.js";
 import { NewTaskInputSchema } from "./new-task.js";
 import {
+  awaitingClaude,
   CLAUDE_ROUTES,
   claudeModelFor,
   generateTaskId,
@@ -248,5 +249,13 @@ describe("claudeModelFor", () => {
     for (const id of ["gemini", "fake", "claude", "claude-haiku", "toString", "__proto__"]) {
       expect(claudeModelFor(id)).toBeNull();
     }
+  });
+});
+
+describe("awaitingClaude", () => {
+  it("is true only for a running task on a Claude route", () => {
+    expect(awaitingClaude({ status: "running", worker: "claude-opus" })).toBe(true);
+    expect(awaitingClaude({ status: "queued", worker: "claude-opus" })).toBe(false);
+    expect(awaitingClaude({ status: "running", worker: "gemini" })).toBe(false);
   });
 });
