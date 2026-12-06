@@ -1,9 +1,11 @@
 import { resolve } from "node:path";
+import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 import { type Config, ConfigError, loadConfig } from "@yardmaster/core";
 import { type MonitorOptions, type RunningMonitor, startMonitor } from "@yardmaster/monitor";
 import { adaptersFor } from "./adapters.js";
 import { type DoctorDeps, runDoctor } from "./doctor.js";
+import { runInit } from "./init.js";
 
 /** Where output goes, and how `up` starts and waits. All injectable for tests. */
 export interface CliIo {
@@ -13,6 +15,8 @@ export interface CliIo {
   start?: (options: MonitorOptions) => Promise<RunningMonitor>;
   /** Resolves when the daemon should stop. Default: SIGINT or SIGTERM. */
   untilStopped?: () => Promise<void>;
+  /** Asks a yes/no question for init. Default: a y/N prompt on a terminal, else "no". */
+  confirm?: (question: string) => Promise<boolean>;
   /** Overrides doctor's Docker and monitor probes. */
   doctor?: Partial<DoctorDeps>;
 }
@@ -27,7 +31,9 @@ Commands:
              --concurrency <n>    attempts at once (default 2)
   doctor   Check the config, the repo, Docker, each worker CLI and the monitor
              --config <path>  --repo <dir>
-  init     Write a config, register the MCP server, install hooks (planned, #70)
+  init     Write a starter config; with your consent, gitignore .yardmaster/, register the
+           MCP server with Claude Code and add the dashboard's Claude Code hooks
+             --repo <dir>  --yes (accept every step)
   help     Show this help`;
 
 /** Runs the CLI with `argv` (without node and script) and returns the exit code. */
@@ -39,6 +45,7 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
     case "doctor":
       return doctor(rest, io);
     case "init":
+      return init(rest, io);
     case "status":
       io.err(`yardmaster ${command} isn't available yet; it's planned for M6. See the README.`);
       return 2;
@@ -131,6 +138,37 @@ async function doctor(argv: string[], io: CliIo): Promise<number> {
     io.out,
     io.doctor,
   );
+}
+
+async function init(argv: string[], io: CliIo): Promise<number> {
+  let values: { repo?: string; yes?: boolean };
+  try {
+    ({ values } = parseArgs({
+      args: argv,
+      options: { repo: { type: "string" }, yes: { type: "boolean" } },
+      strict: true,
+    }));
+  } catch (error) {
+    io.err(`${(error as Error).message}\n\n${HELP}`);
+    return 2;
+  }
+  const ask = io.confirm ?? promptYesNo;
+  return runInit({
+    repoDir: resolve(io.cwd, values.repo ?? "."),
+    out: io.out,
+    confirm: values.yes ? async () => true : ask,
+  });
+}
+
+/** A y/N prompt. With no terminal attached, it answers no, so scripts never change settings. */
+async function promptYesNo(question: string): Promise<boolean> {
+  if (!process.stdin.isTTY) return false;
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    return /^y(es)?$/i.test((await rl.question(`${question} [y/N] `)).trim());
+  } finally {
+    rl.close();
+  }
 }
 
 function untilSignal(): Promise<void> {
