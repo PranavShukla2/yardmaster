@@ -79,6 +79,56 @@ describe("startMonitor", () => {
     expect(git("branch", "--show-current").trim()).toBe("main");
   });
 
+  it("parks a Claude-routed task and verifies what Claude Code submits", async () => {
+    const withClaude = parseConfig({
+      version: 1,
+      workers: [
+        { id: "fake", tiers: ["standard"] },
+        { id: "claude-opus", tiers: ["deep"] },
+      ],
+    });
+    monitor = await start({ config: withClaude });
+    const api = async (path: string, body?: object) =>
+      (
+        await fetch(`${monitor?.url}${path}`, {
+          method: body ? "POST" : "GET",
+          ...(body
+            ? { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }
+            : {}),
+        })
+      ).json() as Promise<{
+        id: string;
+        task: { status: string };
+        handoff: { worktree_path: string; model: string } | null;
+      }>;
+
+    const { id } = await api("/api/tasks", {
+      title: "Redesign greeting",
+      spec: "Create greeting.txt containing hello.",
+      acceptance_commands: ["grep -q hello greeting.txt"],
+      tier: "deep",
+    });
+    const handoff = await vi.waitFor(
+      async () => {
+        const { handoff } = await api(`/api/tasks/${id}`);
+        if (!handoff) throw new Error("not parked yet");
+        return handoff;
+      },
+      { timeout: 10_000, interval: 100 },
+    );
+    expect(handoff.model).toBe("opus");
+    // Stands in for the Claude Code subagent doing the work in the worktree.
+    writeFileSync(join(handoff.worktree_path, "greeting.txt"), "hello\n");
+    await api(`/api/tasks/${id}/submit`, {});
+    await vi.waitFor(
+      async () => {
+        const { task } = await api(`/api/tasks/${id}`);
+        expect(task.status).toBe("needs_review");
+      },
+      { timeout: 10_000, interval: 100 },
+    );
+  });
+
   it("refuses to start outside a git repo or with Docker unavailable", async () => {
     const plain = realpathSync(mkdtempSync(join(tmpdir(), "yardmaster-plain-")));
     try {

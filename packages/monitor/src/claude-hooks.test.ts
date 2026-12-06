@@ -25,7 +25,11 @@ beforeEach(() => {
   app = createApp({
     store,
     config: parseConfig({ version: 1 }),
-    scheduler: { tick: () => undefined, cancel: async (id) => store.transition(id, "cancelled") },
+    scheduler: {
+      tick: () => undefined,
+      cancel: async (id) => store.transition(id, "cancelled"),
+      submit: () => undefined,
+    },
     requeueOrFail: (id) => store.transition(id, "queued"),
     diff: async () => "",
     accept: async () => ({ merged: false, conflicts: [] }),

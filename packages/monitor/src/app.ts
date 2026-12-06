@@ -12,19 +12,23 @@ import {
   type TaskStore,
   type YardmasterBus,
 } from "@yardmaster/core";
-import { IntegrationError, type IntegrationResult } from "@yardmaster/runtime";
+import { handoffFor, IntegrationError, type IntegrationResult } from "@yardmaster/runtime";
 import Fastify, { type FastifyInstance } from "fastify";
 import { ZodError, z } from "zod";
 import { registerClaudeHooks } from "./claude-hooks.js";
 import { refuseReason } from "./request-guard.js";
+import { SubmitError } from "./scheduler.js";
 import type { WorkerStatus } from "./workers.js";
 
 /** What the API needs. Everything is injected, so tests can use fakes. */
 export interface AppDeps {
   store: TaskStore;
   config: Config;
-  /** The task queue: new tasks wake it, and cancels go through it so running work stops. */
-  scheduler: { tick(): void; cancel(taskId: string): Promise<Task> };
+  /**
+   * The task queue: new tasks wake it, cancels go through it so running work stops, and Claude
+   * Code hand-offs are submitted to it for verification (ADR 0006).
+   */
+  scheduler: { tick(): void; cancel(taskId: string): Promise<Task>; submit(taskId: string): void };
   /** TaskRunner.requeueOrFail: retry, escalate or fail after a rejection. */
   requeueOrFail: (taskId: string) => Task;
   /** The task branch's redacted diff against its base. */
@@ -73,7 +77,11 @@ export function createApp(deps: AppDeps): FastifyInstance {
     }
     if (error instanceof TaskNotFoundError) return reply.code(404).send({ error: error.message });
     if (error instanceof NoWorkerError) return reply.code(422).send({ error: error.message });
-    if (error instanceof IllegalTransitionError || error instanceof IntegrationError) {
+    if (
+      error instanceof IllegalTransitionError ||
+      error instanceof IntegrationError ||
+      error instanceof SubmitError
+    ) {
       return reply.code(409).send({ error: error.message });
     }
     const status = (error as { statusCode?: number }).statusCode;
@@ -94,7 +102,8 @@ export function createApp(deps: AppDeps): FastifyInstance {
 
   app.get("/api/tasks/:id", async (request) => {
     const { id } = TaskParams.parse(request.params);
-    return { task: deps.store.require(id), history: deps.store.history(id) };
+    const task = deps.store.require(id);
+    return { task, history: deps.store.history(id), handoff: handoffFor(task) };
   });
 
   app.get("/api/workers", async () => deps.workers());
@@ -106,13 +115,8 @@ export function createApp(deps: AppDeps): FastifyInstance {
   });
 
   app.post("/api/tasks", async (request, reply) => {
+    // Claude-routed tasks are queued too; the runner parks them for Claude Code (ADR 0006).
     const task = resolve(request.body);
-    const model = claudeModelFor(task.worker);
-    if (model) {
-      return reply.code(422).send({
-        error: `This task routes to "${task.worker}", which Yardmaster never runs itself; run it in a Claude Code subagent with model "${model}" (check routes with POST /api/route).`,
-      });
-    }
     deps.store.insert(task);
     deps.scheduler.tick();
     return reply.code(201).send(task);
@@ -121,6 +125,13 @@ export function createApp(deps: AppDeps): FastifyInstance {
   app.post("/api/tasks/:id/cancel", async (request) => {
     const { id } = TaskParams.parse(request.params);
     return deps.scheduler.cancel(id);
+  });
+
+  /** A Claude Code subagent finished a parked task: verify it in the background (ADR 0006). */
+  app.post("/api/tasks/:id/submit", async (request, reply) => {
+    const { id } = TaskParams.parse(request.params);
+    deps.scheduler.submit(id);
+    return reply.code(202).send(deps.store.require(id));
   });
 
   app.post("/api/tasks/:id/reject", async (request, reply) => {
