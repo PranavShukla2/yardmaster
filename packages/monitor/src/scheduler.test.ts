@@ -7,7 +7,7 @@ import {
   type YardmasterEvents,
 } from "@yardmaster/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { type AttemptRunner, Scheduler } from "./scheduler.js";
+import { type AttemptRunner, Scheduler, SubmitError } from "./scheduler.js";
 
 let store: TaskStore;
 let bus: EventBus<YardmasterEvents>;
@@ -28,7 +28,7 @@ afterEach(async () => {
   scheduler = undefined;
 });
 
-function add(id: string, status: Task["status"] = "queued"): void {
+function add(id: string, status: Task["status"] = "queued", worker = "fake"): void {
   const created_at = `2026-12-05T10:00:${String(n++).padStart(2, "0")}.000Z`;
   store.insert({
     id,
@@ -37,7 +37,7 @@ function add(id: string, status: Task["status"] = "queued"): void {
     acceptance_commands: ["true"],
     tier: "standard",
     tier_source: "heuristic",
-    worker: "fake",
+    worker,
     fallback_chain: [],
     status: "queued",
     branch: null,
@@ -225,6 +225,47 @@ describe("Scheduler", () => {
     expect(scheduler.abort("missing", reason)).toBe(false);
     await vi.waitFor(() => expect(scheduler?.running).toEqual([]));
     expect(reasons).toEqual([reason]);
+  });
+
+  it("keeps tasks parked for Claude Code across a restart", () => {
+    add("parked", "running", "claude-opus");
+    add("cli", "running");
+    scheduler = new Scheduler({ store, runner: fakeRunner(), concurrency: 1 });
+    expect(scheduler.recoverInterrupted().map((t) => t.id)).toEqual(["cli"]);
+    expect(store.require("parked").status).toBe("running");
+  });
+
+  it("submit() verifies a parked task as a tracked attempt", async () => {
+    add("parked", "running", "claude-opus");
+    const submitted: string[] = [];
+    const runner: AttemptRunner = {
+      runAttempt: fakeRunner().runAttempt,
+      submitHandoff: async (id) => {
+        submitted.push(id);
+        store.transition(id, "verifying");
+        return store.transition(id, "needs_review");
+      },
+    };
+    scheduler = new Scheduler({ store, runner, concurrency: 1, pollMs: 10_000 });
+    scheduler.submit("parked");
+    expect(scheduler.running).toEqual(["parked"]);
+    await vi.waitFor(() => expect(store.require("parked").status).toBe("needs_review"));
+    expect(submitted).toEqual(["parked"]);
+  });
+
+  it("submit() refuses tasks that aren't parked, or a runner without hand-offs", () => {
+    add("cli", "running");
+    add("queued-claude", "queued", "claude-opus");
+    const runner: AttemptRunner = {
+      runAttempt: fakeRunner().runAttempt,
+      submitHandoff: async (id) => store.require(id),
+    };
+    scheduler = new Scheduler({ store, runner, concurrency: 1 });
+    expect(() => scheduler?.submit("cli")).toThrow(SubmitError);
+    expect(() => scheduler?.submit("queued-claude")).toThrow(/isn't waiting for Claude Code/);
+    const plain = new Scheduler({ store, runner: fakeRunner(), concurrency: 1 });
+    add("parked", "running", "claude-opus");
+    expect(() => plain.submit("parked")).toThrow(/can't take Claude Code hand-offs/);
   });
 
   it("stop() aborts running attempts and waits for them", async () => {
