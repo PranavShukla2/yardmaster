@@ -18,7 +18,10 @@ export function registerReviewTools(server: McpServer, monitor: MonitorClient): 
     ({ task_id }) =>
       respond(async () => {
         const task = await monitor.post<Task>(`/api/tasks/${encodeURIComponent(task_id)}/accept`);
-        return `Accepted ${task.id}. ${task.result_summary ?? ""}`.trim();
+        return [
+          `Accepted ${task.id}. ${task.result_summary ?? ""}`.trim(),
+          "Yardmaster is re-running acceptance on the integration branch with everything merged so far; task_status shows the result.",
+        ].join("\n");
       }),
   );
 
