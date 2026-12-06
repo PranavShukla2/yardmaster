@@ -23,6 +23,22 @@ export function registerReviewTools(server: McpServer, monitor: MonitorClient): 
   );
 
   server.registerTool(
+    "submit_task",
+    {
+      title: "Submit a hand-off",
+      description:
+        "Hands back a task that was waiting for Claude Code, once your subagent has finished in its worktree. Yardmaster commits the worktree and runs the acceptance commands; follow the result with task_status.",
+      inputSchema: z.strictObject({ task_id: TaskIdSchema }),
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+    },
+    ({ task_id }) =>
+      respond(async () => {
+        await monitor.post<Task>(`/api/tasks/${encodeURIComponent(task_id)}/submit`);
+        return `Submitted ${task_id}. Acceptance is running; check task_status("${task_id}") for the result.`;
+      }),
+  );
+
+  server.registerTool(
     "reject_task",
     {
       title: "Reject a task",
@@ -60,5 +76,5 @@ function describeRejection(task: Task): string {
   const model = claudeModelFor(task.worker);
   const line = `Rejected ${task.id}. It escalates to the ${task.tier} tier on "${task.worker}" and starts over with your feedback.`;
   if (!model) return line;
-  return `${line}\nYardmaster doesn't run Claude models itself: run it in a Claude Code subagent with model "${model}", giving it the spec and feedback that task_status("${task.id}") shows.`;
+  return `${line}\nYardmaster never runs Claude itself, so it waits for you: task_status("${task.id}") shows its worktree and a prompt with all the feedback so far. Run a subagent with model "${model}" there, then call submit_task("${task.id}").`;
 }

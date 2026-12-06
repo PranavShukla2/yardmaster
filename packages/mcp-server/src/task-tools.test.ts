@@ -49,6 +49,21 @@ describe("task_status", () => {
     );
   });
 
+  it("gives the worktree and subagent prompt for a task waiting for Claude Code", async () => {
+    h = await startHarness();
+    add("t_1", { worker: "claude-opus", tier: "deep", worktree_path: "/wt/t_1" });
+    h.store.transition("t_1", "running");
+    expect((await h.call("task_status")).text).toBe(
+      '- t_1 [waiting for Claude Code] "Task t_1" on claude-opus (deep)',
+    );
+    const { text } = await h.call("task_status", { task_id: "t_1" });
+    expect(text).toContain(
+      'Next: this task is waiting for you. Run a Claude Code subagent with model "opus" on the prompt below; it must work only in /wt/t_1. When it\'s done, call submit_task("t_1").',
+    );
+    expect(text).toContain("--- subagent prompt ---\nTask t_1: Task t_1");
+    expect(text).toContain("Edit files only inside /wt/t_1");
+  });
+
   it("returns the monitor's 404 as a tool error", async () => {
     h = await startHarness();
     const { text, isError } = await h.call("task_status", { task_id: "t_missing" });
