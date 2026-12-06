@@ -11,12 +11,12 @@ This file is read by Claude Code at the start of every session. It defines what 
 An open-source, local-first orchestrator that lets **Claude Code act as the lead engineer** and delegate work to other AI coding CLIs (Gemini CLI / Antigravity CLI, OpenCode, Codex, …), with:
 
 - **Planning + review by Claude Code** (Opus plans and reviews; Claude-side bulk work goes to Claude Code's own Sonnet subagents).
-- **Delegation to other CLIs** through an MCP server that Claude Code calls (`delegate_task`, `task_status`, `task_diff`, `accept_task`, `reject_task`, `list_workers`).
+- **Delegation to other CLIs** through an MCP server that Claude Code calls (`delegate_task`, `task_status`, `task_diff`, `accept_task`, `reject_task`, `list_workers`, and `submit_task` for Claude Code hand-offs, ADR 0006).
 - **Isolation**: every task runs in its own git worktree, ideally inside a resource-capped Docker container.
 - **Hard caps** per task: memory, CPU, disk, wall-clock time, retries.
 - **Verification first**: a task is never "done" because a model said so. Acceptance commands (tests, typecheck, lint) must pass before Claude reviews the diff.
 - **Quota-aware routing**: when a worker CLI reports it is out of quota, the task falls back to the next worker in the chain.
-- **Tier routing**: every task has a tier (`fast | standard | deep`). The user can set it (per task or by config policy, e.g. "ui/design → deep"); otherwise plain-code heuristics pick one. A task that fails acceptance or is rejected escalates a tier, so hard work ends up with a `deep` worker (a Claude Code subagent with `model: opus`). Yardmaster only *recommends* a Claude route; Claude Code launches the subagent itself (§2.2).
+- **Tier routing**: every task has a tier (`fast | standard | deep`). The user can set it (per task or by config policy, e.g. "ui/design → deep"); otherwise plain-code heuristics pick one. A task that fails acceptance or is rejected escalates a tier, so hard work ends up with a `deep` worker (a Claude Code subagent with `model: opus`). Yardmaster never runs Claude: it parks a Claude-routed task with its worktree and prompt, Claude Code launches the subagent itself, and `submit_task` hands the work back for verification (§2.2, ADR 0006).
 - **A monitor daemon** (plain code, not an LLM) that tracks everything and pushes it to a **web dashboard**.
 - Commands are given from Claude Code itself or from phone/browser via Claude Code's official **Remote Control**. The dashboard is for watching and managing tasks; it is **not** a chat interface to Claude.
 
@@ -133,6 +133,7 @@ Each bullet below is one GitHub issue, delivered by one PR. Create the milestone
 - `list_workers`, `delegate_task`
 - `task_status`, `task_diff`
 - `accept_task` (merge worktree branch into an integration branch), `reject_task` (with feedback)
+- `submit_task`: hand a Claude-routed task back after Claude Code's subagent worked in its worktree (ADR 0006)
 - Usage docs for adding the server to Claude Code
 
 **M4: Monitor**

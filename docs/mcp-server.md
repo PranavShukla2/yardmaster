@@ -1,6 +1,6 @@
 # Using Yardmaster from Claude Code (MCP server)
 
-Yardmaster gives Claude Code six MCP tools for delegating work to other AI coding CLIs and
+Yardmaster gives Claude Code seven MCP tools for delegating work to other AI coding CLIs and
 reviewing the results. The MCP server holds no state of its own. Every tool call is a request to
 the **monitor daemon**, which owns the task queue and runs the tasks
 ([ADR 0004](adr/0004-tasks-run-in-the-monitor.md)). Delegated work therefore keeps running after
@@ -59,9 +59,10 @@ Tasks keep their state in `.yardmaster/yardmaster.db` inside the repo; add `.yar
 | --- | --- |
 | `list_workers` | Lists configured workers. CLI workers show install and login health; Claude routes show their subagent model. Each shows the tiers it serves. |
 | `delegate_task` | Creates a task from a title, spec, acceptance commands and optional `tier`, `labels`, `worker`, `fallback_chain` and `budgets`. Replies with the task id, tier, worker and why that tier was chosen. |
-| `task_status` | Without an id, lists unfinished tasks. With one, shows status, tier, retries used, branch, diff size, feedback, history and the next step. |
+| `task_status` | Without an id, lists unfinished tasks. With one, shows status, tier, retries used, branch, diff size, feedback, history and the next step. For a task waiting for Claude Code, also the worktree and the subagent prompt. |
 | `task_diff` | The task's diff against its base, with secrets redacted. Cut at 60,000 characters. |
 | `accept_task` | Merges a task waiting for review into the integration branch (`integration_branch`, default `yardmaster-integration`). No working tree is touched. On a conflict nothing is merged. |
+| `submit_task` | Hands back a task that was waiting for Claude Code once your subagent has finished in its worktree. Yardmaster commits it and runs the acceptance commands. |
 | `reject_task` | Sends feedback to the worker. Yardmaster then retries, escalates to a higher tier, or fails the task when no retries are left. |
 
 ### How a task is routed
@@ -75,10 +76,16 @@ config, then built-in label heuristics (`ui`, `design`, `architecture`, … go d
 
 `claude-sonnet` and `claude-opus` are worker ids like any other, but Yardmaster never runs them.
 Claude subscription access goes only through Claude Code itself
-([CLAUDE.md §2](../CLAUDE.md#2-non-negotiable-rules-compliance--safety)). When `delegate_task`
-routes to one, nothing is queued. The reply names the model, and Claude Code runs the task in
-its own subagent. Today, a task that *escalates* onto a Claude route after rejections stops with
-the same instruction. A smoother hand-off is still an open design question.
+([CLAUDE.md §2](../CLAUDE.md#2-non-negotiable-rules-compliance--safety)). A Claude-routed task is
+handed to Claude Code instead ([ADR 0006](adr/0006-claude-code-hand-off.md)). This happens
+whether you delegated it to that route directly, or it escalated or fell back there.
+
+1. The monitor queues the task, creates its worktree, and parks it as **waiting for Claude Code**.
+2. `task_status` gives the model, the worktree, and the full prompt, including any feedback from
+   earlier attempts.
+3. Claude Code runs its own subagent with that model, working only in that worktree.
+4. `submit_task` hands the work back. Yardmaster commits it and runs the acceptance commands,
+   exactly as it does for a CLI worker. Then you review, accept or reject as usual.
 
 ## A worked example
 
@@ -125,10 +132,21 @@ You review `yardmaster-integration` and merge it into your own branch when you'r
 The `ui` label routes this to the deep tier. In this config that tier is `claude-opus`:
 
 ```text
-Route: "claude-opus" (tier deep, chosen by heuristic). Yardmaster doesn't run Claude models itself, so nothing was queued.
-Run this task in a Claude Code subagent with model "opus", giving it the title and spec you sent here.
-It is done only when these pass: pnpm test.
+Queued as task t_0miyq9z1fdeadbeef for a Claude Code subagent with model "opus" (tier deep, chosen by heuristic). Yardmaster never runs Claude itself.
+In a moment task_status("t_0miyq9z1fdeadbeef") shows its worktree and the subagent's prompt. Run the subagent there, then call submit_task("t_0miyq9z1fdeadbeef"); it is verified with: pnpm test.
 ```
+
+`task_status` ends with the hand-off. The prompt is abridged here:
+
+```text
+Next: this task is waiting for you. Run a Claude Code subagent with model "opus" on the prompt below; it must work only in /repo/.yardmaster/worktrees/t_0miyq9z1fdeadbeef. When it's done, call submit_task("t_0miyq9z1fdeadbeef").
+--- subagent prompt ---
+Task t_0miyq9z1fdeadbeef: Redesign the settings page
+…
+```
+
+Claude runs an Opus subagent with that prompt, then calls `submit_task`. Once acceptance passes,
+the task is ready for review like any other.
 
 ## Troubleshooting
 
@@ -138,5 +156,7 @@ It is done only when these pass: pnpm test.
   `yardmaster.config.json`, or pass a lower `tier`.
 - **`accept_task` reports a conflict**: reject the task with feedback asking the worker to
   rebuild on top of the integration branch, or merge it by hand.
+- **`submit_task` says the task isn't waiting for Claude Code**: it isn't parked. Either it's
+  already being verified, or it was never on a Claude route. Check `task_status`.
 - **`accept_task` says the integration branch is checked out**: switch that checkout to another
   branch. Yardmaster won't move a branch under someone's working tree.
