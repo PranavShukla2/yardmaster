@@ -44,7 +44,8 @@ engineer** and delegate work to other AI coding CLIs (Gemini CLI, OpenCode, Code
 | Live memory/CPU meters from `docker stats` | 📋 M4 (#65) |
 | Web dashboard | 📋 M5 |
 | `yardmaster up` | 🧪 (run from source: `node packages/cli/dist/main.js up`) |
-| `yardmaster init / doctor` | 📋 M6 |
+| `yardmaster doctor` (repo, config, Docker, workers, monitor) | 🧪 |
+| `yardmaster init` | 📋 M6 |
 
 Verified CLI versions per adapter will be listed here once adapters exist.
 
