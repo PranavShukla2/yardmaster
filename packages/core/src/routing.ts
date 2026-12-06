@@ -109,6 +109,14 @@ export function claudeModelFor(worker: string): ClaudeModel | null {
     : null;
 }
 
+/**
+ * True when a task is parked for Claude Code: on a Claude route and running, with its worktree
+ * ready, waiting for a subagent to do the work and submit it (ADR 0006).
+ */
+export function awaitingClaude(task: Pick<Task, "status" | "worker">): boolean {
+  return task.status === "running" && claudeModelFor(task.worker) !== null;
+}
+
 /** Thrown when no configured worker can take a new task. The message says what to change. */
 export class NoWorkerError extends Error {
   override readonly name = "NoWorkerError";

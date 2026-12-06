@@ -12,6 +12,7 @@ export type { YardmasterBus, YardmasterEvents } from "./events.js";
 export { type NewTaskInput, NewTaskInputSchema } from "./new-task.js";
 export { REDACTED, redact } from "./redact.js";
 export {
+  awaitingClaude,
   CLAUDE_ROUTES,
   type ClaudeModel,
   claudeModelFor,
