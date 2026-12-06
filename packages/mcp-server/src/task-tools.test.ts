@@ -12,13 +12,16 @@ const toReview = (id: string) => moveToReview(h.store, id);
 describe("task_status", () => {
   it("lists unfinished tasks when no id is given", async () => {
     h = await startHarness();
-    expect((await h.call("task_status")).text).toBe("No unfinished tasks.");
+    expect((await h.call("task_status")).text).toBe(
+      'Integration branch "yardmaster-integration": not checked since the monitor started.\nNo unfinished tasks.',
+    );
     add("t_1");
     add("t_2");
     h.store.transition("t_2", "cancelled");
     add("t_3");
     toReview("t_3");
     expect((await h.call("task_status")).text.split("\n")).toEqual([
+      'Integration branch "yardmaster-integration": not checked since the monitor started.',
       '- t_1 [queued] "Task t_1" on gemini (standard)',
       '- t_3 [needs_review] "Task t_3" on gemini (standard)',
     ]);
@@ -54,7 +57,7 @@ describe("task_status", () => {
     add("t_1", { worker: "claude-opus", tier: "deep", worktree_path: "/wt/t_1" });
     h.store.transition("t_1", "running");
     expect((await h.call("task_status")).text).toBe(
-      '- t_1 [waiting for Claude Code] "Task t_1" on claude-opus (deep)',
+      'Integration branch "yardmaster-integration": not checked since the monitor started.\n- t_1 [waiting for Claude Code] "Task t_1" on claude-opus (deep)',
     );
     const { text } = await h.call("task_status", { task_id: "t_1" });
     expect(text).toContain(
@@ -69,6 +72,24 @@ describe("task_status", () => {
     const { text, isError } = await h.call("task_status", { task_id: "t_missing" });
     expect(isError).toBe(true);
     expect(text).toMatch(/t_missing/);
+  });
+});
+
+describe("task_status integration line", () => {
+  it("shows a failing integration branch with what failed", async () => {
+    h = await startHarness({
+      integration: () => ({
+        status: "failing",
+        branch: "yardmaster-integration",
+        commit: "4f2a9c1d7e3b00112233",
+        task_id: "t_9",
+        feedback: "`pnpm test` exited 1",
+        checked_at: "2026-12-06T10:00:00.000Z",
+      }),
+    });
+    expect((await h.call("task_status")).text).toBe(
+      'Integration branch "yardmaster-integration": FAILING at 4f2a9c1d7e3b (after t_9). Fix it before accepting more work.\n`pnpm test` exited 1\nNo unfinished tasks.',
+    );
   });
 });
 

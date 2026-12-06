@@ -18,6 +18,30 @@ interface Handoff {
   prompt: string;
 }
 
+/** GET /api/integration: the integration branch's latest re-check (#77). */
+interface IntegrationState {
+  status: "unknown" | "checking" | "passing" | "failing";
+  branch: string;
+  commit?: string;
+  task_id?: string;
+  feedback?: string | null;
+}
+
+/** One line (plus failure details) on the integration branch's health. */
+function describeIntegration(s: IntegrationState): string {
+  const at = s.commit ? ` at ${s.commit.slice(0, 12)} (after ${s.task_id})` : "";
+  switch (s.status) {
+    case "unknown":
+      return `Integration branch "${s.branch}": not checked since the monitor started.`;
+    case "checking":
+      return `Integration branch "${s.branch}": checking${at}.`;
+    case "passing":
+      return `Integration branch "${s.branch}": passing${at}.`;
+    case "failing":
+      return `Integration branch "${s.branch}": FAILING${at}. Fix it before accepting more work.\n${s.feedback ?? ""}`.trimEnd();
+  }
+}
+
 /** Statuses task_status lists when no id is given: everything that isn't finished. */
 const OPEN: readonly TaskStatus[] = [
   "queued",
@@ -54,14 +78,18 @@ export function registerTaskTools(server: McpServer, monitor: MonitorClient): vo
     ({ task_id }) =>
       respond(async () => {
         if (!task_id) {
-          const tasks = await monitor.get<Task[]>(`/api/tasks?status=${OPEN.join(",")}`);
-          if (tasks.length === 0) return "No unfinished tasks.";
-          return tasks
+          const [tasks, integration] = await Promise.all([
+            monitor.get<Task[]>(`/api/tasks?status=${OPEN.join(",")}`),
+            monitor.get<IntegrationState>("/api/integration"),
+          ]);
+          const header = describeIntegration(integration);
+          if (tasks.length === 0) return `${header}\nNo unfinished tasks.`;
+          return `${header}\n${tasks
             .map((t) => {
               const status = awaitingClaude(t) ? "waiting for Claude Code" : t.status;
               return `- ${t.id} [${status}] "${t.title}" on ${t.worker} (${t.tier})`;
             })
-            .join("\n");
+            .join("\n")}`;
         }
         const { task, history, handoff } = await monitor.get<{
           task: Task;

@@ -13,7 +13,10 @@ describe("accept_task", () => {
     moveToReview(h.store, "t_1");
     const { text, isError } = await h.call("accept_task", { task_id: "t_1" });
     expect(isError).toBe(false);
-    expect(text).toBe('Accepted t_1. Merged into "yardmaster-integration" as 0123456789ab.');
+    expect(text.split("\n")).toEqual([
+      'Accepted t_1. Merged into "yardmaster-integration" as 0123456789ab.',
+      "Yardmaster is re-running acceptance on the integration branch with everything merged so far; task_status shows the result.",
+    ]);
     expect(h.store.require("t_1").status).toBe("accepted");
   });
 
