@@ -8,5 +8,10 @@ export {
   type StreamLimits,
   type StreamMessage,
 } from "./event-stream.js";
-export { type AttemptRunner, Scheduler, type SchedulerOptions } from "./scheduler.js";
+export {
+  type AttemptRunner,
+  Scheduler,
+  type SchedulerOptions,
+  SubmitError,
+} from "./scheduler.js";
 export { DETECT_TIMEOUT_MS, type WorkerStatus, workerStatuses } from "./workers.js";

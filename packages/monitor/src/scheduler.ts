@@ -1,8 +1,21 @@
-import type { Task, TaskStatus, TaskStore, YardmasterBus } from "@yardmaster/core";
+import {
+  awaitingClaude,
+  type Task,
+  type TaskStatus,
+  type TaskStore,
+  type YardmasterBus,
+} from "@yardmaster/core";
 
 /** The part of TaskRunner the scheduler uses; a structural type so tests can pass a fake. */
 export interface AttemptRunner {
   runAttempt(taskId: string, signal: AbortSignal): Promise<Task>;
+  /** Verifies work a Claude Code subagent finished (TaskRunner.submitHandoff, ADR 0006). */
+  submitHandoff?(taskId: string, signal: AbortSignal): Promise<Task>;
+}
+
+/** Thrown when a task can't be submitted; the message says why. */
+export class SubmitError extends Error {
+  override readonly name = "SubmitError";
 }
 
 /** Options for the scheduler. */
@@ -66,7 +79,9 @@ export class Scheduler {
    */
   recoverInterrupted(): Task[] {
     const { store } = this.#opts;
-    return store.list({ status: IN_FLIGHT }).map((task) => {
+    // A task parked for Claude Code isn't mid-attempt: its subagent can still submit it.
+    const interrupted = store.list({ status: IN_FLIGHT }).filter((t) => !awaitingClaude(t));
+    return interrupted.map((task) => {
       store.update(task.id, {
         result_summary: `The monitor stopped while this task was ${task.status}. Re-delegate it to try again.`,
       });
@@ -96,6 +111,29 @@ export class Scheduler {
     return true;
   }
 
+  /**
+   * Starts verifying a task a Claude Code subagent finished. It runs like an attempt (it can be
+   * cancelled, and the disk watcher sees it) but outside the concurrency limit, since the work
+   * itself already happened in Claude Code. Throws SubmitError if the task isn't parked.
+   */
+  submit(taskId: string): void {
+    const submitHandoff = this.#opts.runner.submitHandoff?.bind(this.#opts.runner);
+    if (!submitHandoff) throw new SubmitError("This monitor can't take Claude Code hand-offs.");
+    if (this.#stopping) {
+      throw new SubmitError("The monitor is shutting down; submit again once it's back up.");
+    }
+    const task = this.#opts.store.require(taskId);
+    if (this.#active.has(taskId)) {
+      throw new SubmitError(`Task ${taskId} is already being verified.`);
+    }
+    if (!awaitingClaude(task)) {
+      throw new SubmitError(
+        `Task ${taskId} isn't waiting for Claude Code (it is "${task.status}" on "${task.worker}"); only a parked Claude-routed task can be submitted.`,
+      );
+    }
+    this.#launch(taskId, submitHandoff);
+  }
+
   /** Ids of tasks with an attempt in progress. */
   get running(): string[] {
     return [...this.#active.keys()];
@@ -113,10 +151,13 @@ export class Scheduler {
     for (const task of next) this.#launch(task.id);
   }
 
-  #launch(taskId: string): void {
+  #launch(
+    taskId: string,
+    run: (id: string, signal: AbortSignal) => Promise<Task> = (id, signal) =>
+      this.#opts.runner.runAttempt(id, signal),
+  ): void {
     const controller = new AbortController();
-    const done = this.#opts.runner
-      .runAttempt(taskId, controller.signal)
+    const done = run(taskId, controller.signal)
       .then(
         () => undefined,
         (error: unknown) => this.#handleCrash(taskId, error),
