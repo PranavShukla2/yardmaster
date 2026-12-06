@@ -76,6 +76,14 @@ describe("startMonitor", () => {
     expect(await accepted.json()).toMatchObject({ status: "accepted" });
     expect(git("show", "yardmaster-integration:greeting.txt")).toBe("hello\n");
     expect(git("worktree", "list")).not.toContain(id);
+    await vi.waitFor(
+      async () => {
+        const integration = (await (await api("/api/integration")).json()) as { status: string };
+        expect(integration).toMatchObject({ status: "passing", task_id: id });
+      },
+      { timeout: 10_000, interval: 100 },
+    );
+    expect(git("worktree", "list")).not.toContain("_integration");
     expect(git("branch", "--show-current").trim()).toBe("main");
   });
 

@@ -9,6 +9,11 @@ export {
   type StreamMessage,
 } from "./event-stream.js";
 export {
+  type IntegrationState,
+  IntegrationWatch,
+  type IntegrationWatchOptions,
+} from "./integration-watch.js";
+export {
   type AttemptRunner,
   Scheduler,
   type SchedulerOptions,

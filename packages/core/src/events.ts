@@ -18,6 +18,17 @@ export type YardmasterEvents = {
    * A Claude Code hook event (e.g. SubagentStart), reduced to who did what. Prompts, tool
    * inputs and responses are never kept.
    */
+  /** The integration branch was re-checked after an accept (#77). */
+  "integration.checked": {
+    branch: string;
+    commit: string;
+    /** The accepted task whose merge triggered this check. */
+    task_id: string;
+    passed: boolean;
+    /** What failed, already redacted; null when it passed. */
+    feedback: string | null;
+    at: string;
+  };
   "claude.hook": {
     event: string;
     session_id: string;

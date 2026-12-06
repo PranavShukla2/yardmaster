@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { z } from "zod";
-import { BudgetsSchema, TIERS, WorkerIdSchema } from "./task.js";
+import { AcceptanceCommandSchema, BudgetsSchema, TIERS, WorkerIdSchema } from "./task.js";
 
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "::1", "localhost"]);
 
@@ -33,6 +33,11 @@ export const ConfigSchema = z
         error: '"yardmaster/" is reserved for task branches; pick another name',
       })
       .default("yardmaster-integration"),
+    /**
+     * Commands re-run on the integration branch after every accept. Empty means the accepted
+     * task's own acceptance commands; set this to your full test suite to catch interactions.
+     */
+    integration_commands: z.array(AcceptanceCommandSchema).default([]),
     tier_policy: z
       .strictObject({
         default_tier: z.enum(TIERS).default("standard"),

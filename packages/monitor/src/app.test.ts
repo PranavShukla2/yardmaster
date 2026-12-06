@@ -82,6 +82,11 @@ beforeEach(() => {
 afterEach(() => app.close());
 
 describe("monitor API: reads", () => {
+  it("reports the integration branch as unknown until a check runs", async () => {
+    const res = await app.inject({ url: "/api/integration", headers: local });
+    expect(res.json()).toEqual({ status: "unknown", branch: "yardmaster-integration" });
+  });
+
   it("lists workers", async () => {
     const res = await app.inject({ url: "/api/workers", headers: local });
     expect(res.json()).toMatchObject([{ id: "claude-opus", kind: "claude", model: "opus" }]);
