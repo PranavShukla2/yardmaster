@@ -1,10 +1,10 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import {
   type ClaudeModel,
+  claudeModelFor,
   NewTaskInputSchema,
   type Task,
   type Tier,
-  type TierSource,
 } from "@yardmaster/core";
 import type { MonitorClient } from "./monitor-client.js";
 import { respond } from "./respond.js";
@@ -29,19 +29,10 @@ interface WorkerEntry {
   } | null;
 }
 
-/** The monitor's POST /api/route reply. */
-interface Route {
-  tier: Tier;
-  tier_source: TierSource;
-  worker: string;
-  fallback_chain: string[];
-  claude_model: ClaudeModel | null;
-}
-
 /**
  * Builds the Yardmaster MCP server. It holds no task state: every tool is a thin call to the
- * monitor (ADR 0004), and Claude routes come back as instructions for Claude Code to run its
- * own subagent, never as work Yardmaster does (CLAUDE.md §2.1–2.2).
+ * monitor (ADR 0004). Claude-routed tasks are handed to Claude Code to run in its own subagent,
+ * never run by Yardmaster (CLAUDE.md §2.1–2.2, ADR 0006).
  */
 export function createServer(monitor: MonitorClient): McpServer {
   const server = new McpServer({ name: "yardmaster", version: SERVER_VERSION });
@@ -71,16 +62,21 @@ export function createServer(monitor: MonitorClient): McpServer {
       description: [
         "Delegates a coding task. Yardmaster picks the tier (yours if given, else config policy, else heuristics) and a worker for it.",
         "A CLI worker runs it in an isolated git worktree inside the monitor, and it only reaches review once the acceptance commands pass; follow it with task_status.",
-        "If the route is a Claude model, nothing is queued: the reply says which model to run it with in your own subagent.",
+        "If the route is a Claude model, the task is queued for you: run it in your own subagent with the prompt task_status gives, then call submit_task.",
       ].join(" "),
       inputSchema: NewTaskInputSchema,
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     },
     (input) =>
       respond(async () => {
-        const route = await monitor.post<Route>("/api/route", input);
-        if (route.claude_model) return claudeHandoff(route, input.acceptance_commands);
         const task = await monitor.post<Task>("/api/tasks", input);
+        const model = claudeModelFor(task.worker);
+        if (model) {
+          return [
+            `Queued as task ${task.id} for a Claude Code subagent with model "${model}" (tier ${task.tier}, chosen by ${task.tier_source}). Yardmaster never runs Claude itself.`,
+            `In a moment task_status("${task.id}") shows its worktree and the subagent's prompt. Run the subagent there, then call submit_task("${task.id}"); it is verified with: ${task.acceptance_commands.join(" && ")}.`,
+          ].join("\n");
+        }
         const fallback = task.fallback_chain.length
           ? `; falls back to ${task.fallback_chain.join(", ")}`
           : "";
@@ -111,12 +107,4 @@ function describeWorker(w: WorkerEntry): string {
   const version = h?.version ? ` v${h.version}` : "";
   const hint = h?.hint ? ` (${h.hint})` : "";
   return `- ${w.id}${off}: CLI${version}, ${state}${hint}; ${tiers}`;
-}
-
-function claudeHandoff(route: Route, acceptance: string[]): string {
-  return [
-    `Route: "${route.worker}" (tier ${route.tier}, chosen by ${route.tier_source}). Yardmaster doesn't run Claude models itself, so nothing was queued.`,
-    `Run this task in a Claude Code subagent with model "${route.claude_model}", giving it the title and spec you sent here.`,
-    `It is done only when these pass: ${acceptance.join(" && ")}.`,
-  ].join("\n");
 }

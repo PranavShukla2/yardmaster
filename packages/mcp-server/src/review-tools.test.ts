@@ -1,3 +1,4 @@
+import { SubmitError } from "@yardmaster/monitor";
 import { IntegrationError } from "@yardmaster/runtime";
 import { afterEach, describe, expect, it } from "vitest";
 import { addTask, moveToReview, startHarness } from "./test-harness.js";
@@ -34,6 +35,45 @@ describe("accept_task", () => {
   });
 });
 
+describe("submit_task", () => {
+  it("hands a parked task back for verification", async () => {
+    const submitted: string[] = [];
+    h = await startHarness({
+      scheduler: {
+        tick: () => undefined,
+        cancel: async (id) => h.store.transition(id, "cancelled"),
+        submit: (id) => {
+          submitted.push(id);
+        },
+      },
+    });
+    addTask(h.store, "t_1", { worker: "claude-opus", tier: "deep", worktree_path: "/wt/t_1" });
+    h.store.transition("t_1", "running");
+    const { text, isError } = await h.call("submit_task", { task_id: "t_1" });
+    expect(isError).toBe(false);
+    expect(text).toBe(
+      'Submitted t_1. Acceptance is running; check task_status("t_1") for the result.',
+    );
+    expect(submitted).toEqual(["t_1"]);
+  });
+
+  it("reports a task that isn't waiting for Claude Code as a tool error", async () => {
+    h = await startHarness({
+      scheduler: {
+        tick: () => undefined,
+        cancel: async (id) => h.store.transition(id, "cancelled"),
+        submit: (id) => {
+          throw new SubmitError(`Task ${id} isn't waiting for Claude Code.`);
+        },
+      },
+    });
+    addTask(h.store, "t_1");
+    const { text, isError } = await h.call("submit_task", { task_id: "t_1" });
+    expect(isError).toBe(true);
+    expect(text).toMatch(/isn't waiting for Claude Code/);
+  });
+});
+
 describe("reject_task", () => {
   it("retries on the same tier with the reviewer's feedback", async () => {
     h = await startHarness();
@@ -60,7 +100,7 @@ describe("reject_task", () => {
     const { text } = await h.call("reject_task", { task_id: "t_1", feedback: "Still wrong." });
     expect(text.split("\n")).toEqual([
       'Rejected t_1. It escalates to the deep tier on "claude-opus" and starts over with your feedback.',
-      'Yardmaster doesn\'t run Claude models itself: run it in a Claude Code subagent with model "opus", giving it the spec and feedback that task_status("t_1") shows.',
+      'Yardmaster never runs Claude itself, so it waits for you: task_status("t_1") shows its worktree and a prompt with all the feedback so far. Run a subagent with model "opus" there, then call submit_task("t_1").',
     ]);
   });
 

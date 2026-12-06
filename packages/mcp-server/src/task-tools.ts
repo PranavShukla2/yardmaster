@@ -1,5 +1,5 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { type Task, TaskIdSchema, type TaskStatus } from "@yardmaster/core";
+import { awaitingClaude, type Task, TaskIdSchema, type TaskStatus } from "@yardmaster/core";
 import { z } from "zod";
 import type { MonitorClient } from "./monitor-client.js";
 import { respond } from "./respond.js";
@@ -9,6 +9,13 @@ interface TransitionRecord {
   from: TaskStatus | null;
   to: TaskStatus;
   at: string;
+}
+
+/** What GET /api/tasks/:id reports for a task parked for Claude Code (ADR 0006). */
+interface Handoff {
+  model: string;
+  worktree_path: string;
+  prompt: string;
 }
 
 /** Statuses task_status lists when no id is given: everything that isn't finished. */
@@ -40,7 +47,7 @@ export function registerTaskTools(server: McpServer, monitor: MonitorClient): vo
     {
       title: "Task status",
       description:
-        "Shows a task's status, worker and tier, attempts, feedback, result summary and history. Without task_id, lists every unfinished task.",
+        "Shows a task's status, worker and tier, attempts, feedback, result summary and history; for a task waiting for Claude Code, also the worktree and subagent prompt. Without task_id, lists every unfinished task.",
       inputSchema: z.strictObject({ task_id: TaskIdSchema.optional() }),
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
@@ -50,13 +57,18 @@ export function registerTaskTools(server: McpServer, monitor: MonitorClient): vo
           const tasks = await monitor.get<Task[]>(`/api/tasks?status=${OPEN.join(",")}`);
           if (tasks.length === 0) return "No unfinished tasks.";
           return tasks
-            .map((t) => `- ${t.id} [${t.status}] "${t.title}" on ${t.worker} (${t.tier})`)
+            .map((t) => {
+              const status = awaitingClaude(t) ? "waiting for Claude Code" : t.status;
+              return `- ${t.id} [${status}] "${t.title}" on ${t.worker} (${t.tier})`;
+            })
             .join("\n");
         }
-        const { task, history } = await monitor.get<{ task: Task; history: TransitionRecord[] }>(
-          `/api/tasks/${encodeURIComponent(task_id)}`,
-        );
-        return describeTask(task, history);
+        const { task, history, handoff } = await monitor.get<{
+          task: Task;
+          history: TransitionRecord[];
+          handoff: Handoff | null;
+        }>(`/api/tasks/${encodeURIComponent(task_id)}`);
+        return describeTask(task, history, handoff);
       }),
   );
 
@@ -86,7 +98,7 @@ export function registerTaskTools(server: McpServer, monitor: MonitorClient): vo
   );
 }
 
-function describeTask(task: Task, history: TransitionRecord[]): string {
+function describeTask(task: Task, history: TransitionRecord[], handoff: Handoff | null): string {
   const lines = [`${task.id} "${task.title}": ${task.status}`];
   const fallback = task.fallback_chain.length ? `; fallback ${task.fallback_chain.join(", ")}` : "";
   lines.push(
@@ -103,6 +115,14 @@ function describeTask(task: Task, history: TransitionRecord[]): string {
     for (const f of task.feedback) lines.push(`  ${f.attempt}. [${f.source}] ${f.message}`);
   }
   lines.push(`History: ${history.map((h) => `${h.to} (${h.at})`).join(" → ")}`);
+  if (handoff) {
+    lines.push(
+      `Next: this task is waiting for you. Run a Claude Code subagent with model "${handoff.model}" on the prompt below; it must work only in ${handoff.worktree_path}. When it's done, call submit_task("${task.id}").`,
+      "--- subagent prompt ---",
+      handoff.prompt.trimEnd(),
+    );
+    return lines.join("\n");
+  }
   const next = NEXT_STEP[task.status];
   if (next) lines.push(`Next: ${next}`);
   return lines.join("\n");

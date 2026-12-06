@@ -26,6 +26,7 @@ describe("tool listing", () => {
       "task_status",
       "task_diff",
       "accept_task",
+      "submit_task",
       "reject_task",
     ]);
     const delegate = tools.find((t) => t.name === "delegate_task");
@@ -96,13 +97,16 @@ describe("delegate_task", () => {
     expect(text).toContain(`task_status("${stored?.id}")`);
   });
 
-  it("hands Claude routes back to Claude Code without queueing anything", async () => {
+  it("queues Claude-routed work for a Claude Code subagent", async () => {
     const { text, isError } = await h.call("delegate_task", { ...task, labels: ["ui"] });
     expect(isError).toBe(false);
-    expect(text).toMatch(/Route: "claude-opus" \(tier deep, chosen by heuristic\)/);
-    expect(text).toMatch(/subagent with model "opus"/);
+    const [stored] = h.store.list();
+    expect(stored).toMatchObject({ worker: "claude-opus", tier: "deep", status: "queued" });
+    expect(text).toContain(
+      `Queued as task ${stored?.id} for a Claude Code subagent with model "opus" (tier deep, chosen by heuristic).`,
+    );
+    expect(text).toContain(`submit_task("${stored?.id}")`);
     expect(text).toContain("pnpm test");
-    expect(h.store.list()).toHaveLength(0);
   });
 
   it("reports invalid input and unservable routes as tool errors", async () => {
