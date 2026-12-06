@@ -40,6 +40,7 @@ engineer** and delegate work to other AI coding CLIs (Gemini CLI, OpenCode, Code
 | Monitor daemon (`yardmaster up`): task queue, REST API, WebSocket event stream | 🧪 (end-to-end tested with the fake worker) |
 | Disk cap enforcement (worktree size sampled, task stopped as `cap_exceeded`) | 🧪 |
 | Claude Code hooks → monitor (HTTP hooks; identity fields only) | 🧪 (not yet checked against a live session; install by hand until `yardmaster init`) |
+| Integration re-check: acceptance re-run on the integration branch after each accept | 🧪 |
 | Live memory/CPU meters from `docker stats` | 📋 M4 (#65) |
 | Web dashboard | 📋 M5 |
 | `yardmaster up` | 🧪 (run from source: `node packages/cli/dist/main.js up`) |
