@@ -30,8 +30,9 @@ describe("yardmaster CLI", () => {
     expect(out.join("\n")).toMatch(/Usage: yardmaster <command>/);
     expect(await runCli(["frobnicate"], io())).toBe(2);
     expect(err.at(-1)).toMatch(/Unknown command "frobnicate"/);
-    expect(await runCli(["doctor"], io())).toBe(2);
+    expect(await runCli(["init"], io())).toBe(2);
     expect(err.at(-1)).toMatch(/isn't available yet/);
+    expect(await runCli(["doctor", "--bogus"], io())).toBe(2);
   });
 
   it("up starts the monitor with resolved paths and stops on signal", async () => {

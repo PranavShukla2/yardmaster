@@ -1,13 +1,9 @@
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { FakeAdapter, type WorkerAdapter } from "@yardmaster/adapters";
-import { type Config, ConfigError, claudeModelFor, loadConfig } from "@yardmaster/core";
+import { type Config, ConfigError, loadConfig } from "@yardmaster/core";
 import { type MonitorOptions, type RunningMonitor, startMonitor } from "@yardmaster/monitor";
-
-/** Adapters this build ships, by worker id. Real CLIs join as their adapters land (M2). */
-const ADAPTERS: Readonly<Record<string, () => WorkerAdapter>> = {
-  fake: () => new FakeAdapter(),
-};
+import { adaptersFor } from "./adapters.js";
+import { type DoctorDeps, runDoctor } from "./doctor.js";
 
 /** Where output goes, and how `up` starts and waits. All injectable for tests. */
 export interface CliIo {
@@ -17,6 +13,8 @@ export interface CliIo {
   start?: (options: MonitorOptions) => Promise<RunningMonitor>;
   /** Resolves when the daemon should stop. Default: SIGINT or SIGTERM. */
   untilStopped?: () => Promise<void>;
+  /** Overrides doctor's Docker and monitor probes. */
+  doctor?: Partial<DoctorDeps>;
 }
 
 const HELP = `Usage: yardmaster <command> [options]
@@ -27,7 +25,8 @@ Commands:
              --repo <dir>         git repo tasks run against (default: current directory)
              --db <path>          SQLite file (default <repo>/.yardmaster/yardmaster.db)
              --concurrency <n>    attempts at once (default 2)
-  doctor   Check Docker, each worker CLI and the monitor (planned, #69)
+  doctor   Check the config, the repo, Docker, each worker CLI and the monitor
+             --config <path>  --repo <dir>
   init     Write a config, register the MCP server, install hooks (planned, #70)
   help     Show this help`;
 
@@ -38,6 +37,7 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
     case "up":
       return up(rest, io);
     case "doctor":
+      return doctor(rest, io);
     case "init":
     case "status":
       io.err(`yardmaster ${command} isn't available yet; it's planned for M6. See the README.`);
@@ -111,19 +111,26 @@ async function up(argv: string[], io: CliIo): Promise<number> {
   return 0;
 }
 
-/** Instantiates an adapter for every configured CLI worker this build supports. */
-function adaptersFor(config: Config, warn: (line: string) => void): Map<string, WorkerAdapter> {
-  const adapters = new Map<string, WorkerAdapter>();
-  for (const worker of config.workers) {
-    if (!worker.enabled || claudeModelFor(worker.id)) continue;
-    const make = ADAPTERS[worker.id];
-    if (make) adapters.set(worker.id, make());
-    else
-      warn(
-        `[yardmaster] worker "${worker.id}" has no adapter in this version; its tasks will fail.`,
-      );
+async function doctor(argv: string[], io: CliIo): Promise<number> {
+  let values: { config?: string; repo?: string };
+  try {
+    ({ values } = parseArgs({
+      args: argv,
+      options: { config: { type: "string" }, repo: { type: "string" } },
+      strict: true,
+    }));
+  } catch (error) {
+    io.err(`${(error as Error).message}\n\n${HELP}`);
+    return 2;
   }
-  return adapters;
+  return runDoctor(
+    {
+      configPath: resolve(io.cwd, values.config ?? "yardmaster.config.json"),
+      repoDir: resolve(io.cwd, values.repo ?? "."),
+    },
+    io.out,
+    io.doctor,
+  );
 }
 
 function untilSignal(): Promise<void> {
