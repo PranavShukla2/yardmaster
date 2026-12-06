@@ -26,5 +26,11 @@ export {
   mergeIntoIntegration,
 } from "./integration.js";
 export { buildPrompt } from "./prompt.js";
-export { TaskRunner, type TaskRunnerDeps } from "./task-runner.js";
+export {
+  type Handoff,
+  HandoffError,
+  handoffFor,
+  TaskRunner,
+  type TaskRunnerDeps,
+} from "./task-runner.js";
 export { branchFor, type Worktree, WorktreeManager } from "./worktree-manager.js";
