@@ -61,7 +61,7 @@ Tasks keep their state in `.yardmaster/yardmaster.db` inside the repo; add `.yar
 | `delegate_task` | Creates a task from a title, spec, acceptance commands and optional `tier`, `labels`, `worker`, `fallback_chain` and `budgets`. Replies with the task id, tier, worker and why that tier was chosen. |
 | `task_status` | Without an id, lists unfinished tasks. With one, shows status, tier, retries used, branch, diff size, feedback, history and the next step. For a task waiting for Claude Code, also the worktree and the subagent prompt. |
 | `task_diff` | The task's diff against its base, with secrets redacted. Cut at 60,000 characters. |
-| `accept_task` | Merges a task waiting for review into the integration branch (`integration_branch`, default `yardmaster-integration`). No working tree is touched. On a conflict nothing is merged. |
+| `accept_task` | Merges a task waiting for review into the integration branch (`integration_branch`, default `yardmaster-integration`). No working tree is touched. On a conflict nothing is merged. Afterwards Yardmaster re-runs acceptance on the integration branch, using `integration_commands` if set or else the task's own commands; `task_status` shows the result. |
 | `submit_task` | Hands back a task that was waiting for Claude Code once your subagent has finished in its worktree. Yardmaster commits it and runs the acceptance commands. |
 | `reject_task` | Sends feedback to the worker. Yardmaster then retries, escalates to a higher tier, or fails the task when no retries are left. |
 
