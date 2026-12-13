@@ -9,7 +9,15 @@ export const WorkerConfigSchema = z.strictObject({
   id: WorkerIdSchema,
   enabled: z.boolean().default(true),
   tiers: z.array(z.enum(TIERS)).min(1).default(["standard"]),
+  /** The CLI's model, passed to it as-is (e.g. "opencode/deepseek-v4.1-flash-free"). Unset: the CLI's default. */
+  model: z
+    .string()
+    .regex(/^[^\s]{1,200}$/, "a model id: up to 200 characters, no spaces")
+    .optional(),
 });
+
+/** One entry of `workers` in the config. */
+export type WorkerConfig = z.infer<typeof WorkerConfigSchema>;
 
 /** A tier policy rule: a task carrying any of these labels gets this tier. */
 export const TierRuleSchema = z.strictObject({

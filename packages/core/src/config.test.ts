@@ -43,6 +43,17 @@ describe("parseConfig", () => {
     expect(config.tier_policy.rules[0]?.labels).toEqual(["ui", "design"]);
   });
 
+  it("takes an optional model per worker, without spaces", () => {
+    const withModel = parseConfig({
+      version: 1,
+      workers: [{ id: "opencode", model: "opencode/deepseek-v4.1-flash-free" }],
+    });
+    expect(withModel.workers[0]?.model).toBe("opencode/deepseek-v4.1-flash-free");
+    expect(() =>
+      parseConfig({ version: 1, workers: [{ id: "opencode", model: "two words" }] }),
+    ).toThrow(/no spaces/);
+  });
+
   it("rejects a fallback chain that names an unconfigured worker", () => {
     expect(() =>
       parseConfig({ version: 1, workers: [{ id: "gemini" }], default_fallback_chain: ["codex"] }),

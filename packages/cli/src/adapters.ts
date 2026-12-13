@@ -1,8 +1,8 @@
 import { FakeAdapter, type WorkerAdapter } from "@yardmaster/adapters";
-import { type Config, claudeModelFor } from "@yardmaster/core";
+import { type Config, claudeModelFor, type WorkerConfig } from "@yardmaster/core";
 
 /** Adapters this build ships, by worker id. Real CLIs join as their adapters land (M2). */
-const ADAPTERS: Readonly<Record<string, () => WorkerAdapter>> = {
+export const ADAPTERS: Readonly<Record<string, (worker: WorkerConfig) => WorkerAdapter>> = {
   fake: () => new FakeAdapter(),
 };
 
@@ -18,7 +18,7 @@ export function adaptersFor(
   for (const worker of config.workers) {
     if (!worker.enabled || claudeModelFor(worker.id)) continue;
     const make = ADAPTERS[worker.id];
-    if (make) adapters.set(worker.id, make());
+    if (make) adapters.set(worker.id, make(worker));
     else
       warn(
         `[yardmaster] worker "${worker.id}" has no adapter in this version; its tasks will fail.`,
