@@ -27,3 +27,6 @@ coverage/
 
 # logs
 *.log
+
+# Claude Code agent worktrees (nested checkouts of this repo)
+.claude/worktrees/
