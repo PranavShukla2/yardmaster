@@ -18,6 +18,7 @@ describe("TaskBoard", () => {
     }
     expect(html).toContain('Queued <span class="count">1</span>');
     expect(html).toContain("Nothing here.");
+    expect(html).toContain('<h3><a href="#/tasks/a">Task a</a></h3>');
   });
 
   it("flags tasks waiting for Claude Code, retries, escalation and diff size", () => {

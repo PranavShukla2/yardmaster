@@ -354,3 +354,24 @@ a {
 .diff-meta td {
   color: var(--muted);
 }
+
+.card {
+  position: relative;
+}
+
+.card h3 a {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* The whole card is the link's click target; the link stays the one focus stop. */
+.card h3 a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.card:hover,
+.card:focus-within {
+  border-color: var(--accent);
+}
