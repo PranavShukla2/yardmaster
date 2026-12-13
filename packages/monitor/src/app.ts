@@ -101,7 +101,11 @@ export function createApp(deps: AppDeps): FastifyInstance {
     return reply.code(500).send({ error: "Internal error in the monitor; see its log." });
   });
 
-  app.get("/api/health", async () => ({ ok: true }));
+  // Where acceptance commands run, for the dashboard; worker CLIs always run on the host (ADR 0007).
+  app.get("/api/health", async () => ({
+    ok: true,
+    isolation: deps.config.isolation.image ? "container" : "none",
+  }));
   registerClaudeHooks(app, deps.bus, deps.now);
 
   app.get("/api/tasks", async (request) => {
