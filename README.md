@@ -42,7 +42,8 @@ engineer** and delegate work to other AI coding CLIs (Gemini CLI, OpenCode, Code
 | Claude Code hooks → monitor (HTTP hooks; identity fields only) | 🧪 (not yet checked against a live session; `yardmaster init` installs them with consent) |
 | Integration re-check: acceptance re-run on the integration branch after each accept | 🧪 |
 | Live memory/CPU meters from `docker stats` | 📋 M4 (#65) |
-| Web dashboard | 📋 M5 |
+| Web dashboard: live task board by status, served at the monitor's URL | 🧪 (served and loaded by `yardmaster up`; not yet tried in a browser) |
+| Dashboard task detail (logs, diff, attempts), resource meters, worker health | 📋 M5 (#72, #73) |
 | `yardmaster up` | 🧪 (run from source: `node packages/cli/dist/main.js up`) |
 | `yardmaster doctor` (repo, config, Docker, workers, monitor) | 🧪 |
 | `yardmaster init` (starter config; with consent: .gitignore, MCP registration, hooks) | 🧪 |
