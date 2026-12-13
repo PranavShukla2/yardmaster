@@ -1,13 +1,16 @@
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { TaskRun, WorkerEvent } from "../adapter.js";
 import {
+  AGY_HOME_WRITE_DENY,
   AGY_SESSION_SETTINGS,
   AntigravityAdapter,
+  agyDenyDirs,
+  agySessionSettings,
   antigravityArgs,
   exhaustedQuota,
   promptMessage,
@@ -106,6 +109,67 @@ describe("antigravityArgs", () => {
     expect(args.slice(-2)).toEqual(["--model", "gemini-4-hydrogen-low"]);
     expect(args).not.toContain("--dangerously-skip-permissions");
   });
+
+  it("adds a write_file deny rule per directory to the session settings", () => {
+    const args = antigravityArgs({ timeoutS: 60 }, undefined, ["/private/tmp", "/h/.cache"]);
+    expect(args[args.indexOf("--settings") + 1]).toBe(
+      '{"toolPermission":"proceed-in-sandbox","permissions":{"deny":["write_file(/private/tmp)","write_file(/h/.cache)"]}}',
+    );
+  });
+});
+
+describe("agyDenyDirs", () => {
+  // macOS-style symlinks, so the test doesn't depend on the machine it runs on.
+  const links: Record<string, string> = {
+    "/tmp": "/private/tmp",
+    "/var/folders/xy/T": "/private/var/folders/xy/T",
+  };
+  const real = (p: string) => links[p] ?? p;
+  const home = "/Users/me";
+  const homeDirs = AGY_HOME_WRITE_DENY.map((p) => `${home}/${p}`);
+
+  it("denies /tmp, Yardmaster's TMPDIR, tool caches and agy's memory, in both forms", () => {
+    const worktree = "/Users/me/repo/.yardmaster/worktrees/t1";
+    expect(agyDenyDirs({ worktree, home, tmpDir: "/var/folders/xy/T/", real })).toEqual([
+      "/tmp",
+      "/private/tmp",
+      "/var/folders/xy/T",
+      "/private/var/folders/xy/T",
+      ...homeDirs,
+    ]);
+    expect(homeDirs).toEqual(
+      expect.arrayContaining([
+        "/Users/me/.cache",
+        "/Users/me/Library/Caches",
+        "/Users/me/.gemini/antigravity-cli/knowledge",
+        "/Users/me/.gemini/antigravity-cli/memory",
+      ]),
+    );
+  });
+
+  it("leaves out a directory that holds the worktree, however it is spelled", () => {
+    // agy applies deny rules to its own file edits even inside the workspace.
+    expect(agyDenyDirs({ worktree: "/tmp/repo/wt", home, real })).toEqual(homeDirs);
+    expect(agyDenyDirs({ worktree: "/private/tmp/repo/wt", home, real })).toEqual(homeDirs);
+    const inTmpDir = agyDenyDirs({
+      worktree: "/var/folders/xy/T/wt",
+      home,
+      tmpDir: "/var/folders/xy/T",
+      real,
+    });
+    expect(inTmpDir).toEqual(["/tmp", "/private/tmp", ...homeDirs]);
+  });
+
+  it("matches whole path segments only", () => {
+    expect(agyDenyDirs({ worktree: "/tmpfoo/wt", home, real })).toContain("/private/tmp");
+    expect(agyDenyDirs({ worktree: "/Users/me/.cache-not/wt", home, real })).toContain(
+      "/Users/me/.cache",
+    );
+  });
+
+  it("builds plain sandbox settings when nothing is denied", () => {
+    expect(agySessionSettings([])).toEqual(AGY_SESSION_SETTINGS);
+  });
 });
 
 describe("AntigravityAdapter.run", () => {
@@ -119,7 +183,8 @@ describe("AntigravityAdapter.run", () => {
     const events = await collect(adapter.run(task({ prompt }), new AbortController().signal));
     const echo = events.find((e) => e.type === "log" && e.line.startsWith("ECHO "));
     const seen = JSON.parse(echo?.type === "log" ? echo.line.slice(5) : "{}");
-    expect(seen.argv).toEqual(antigravityArgs(task(), "gemini-4-hydrogen-low"));
+    const deny = agyDenyDirs({ worktree: dir, home: homedir(), tmpDir: tmpdir() });
+    expect(seen.argv).toEqual(antigravityArgs(task(), "gemini-4-hydrogen-low", deny));
     expect(seen.argv.join(" ")).not.toContain("rm -rf");
     expect(seen.cwd).toBe(await realpath(dir));
     expect(seen.stdin).toBe(promptMessage(prompt));

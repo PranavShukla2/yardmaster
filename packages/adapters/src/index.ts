@@ -8,9 +8,13 @@ export {
   type WorkerHealth,
 } from "./adapter.js";
 export {
+  AGY_HOME_WRITE_DENY,
   AGY_SESSION_SETTINGS,
+  type AgyDenyInput,
   AntigravityAdapter,
   type AntigravityAdapterOptions,
+  agyDenyDirs,
+  agySessionSettings,
   antigravityArgs,
   TASK_TMP_DIR,
 } from "./antigravity/antigravity-adapter.js";
