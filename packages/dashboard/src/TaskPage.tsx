@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { isWaitingForClaude } from "./board.js";
 import type { DetailSnapshot, TaskInfo } from "./detail.js";
+import { LogView } from "./LogView.js";
 import type { ConnectionState } from "./live.js";
 import { ConnectionStatus } from "./TaskBoard.js";
 
@@ -35,7 +36,7 @@ export function TaskPage(props: {
             </p>
           </>
         ) : detail.info ? (
-          <TaskDetails info={detail.info} />
+          <TaskDetails info={detail.info} detail={detail} />
         ) : (
           <p className="hint">
             Loading task <code>{id}</code>…
@@ -46,7 +47,7 @@ export function TaskPage(props: {
   );
 }
 
-function TaskDetails({ info }: { info: TaskInfo }) {
+function TaskDetails({ info, detail }: { info: TaskInfo; detail: DetailSnapshot }) {
   const { task, history, handoff } = info;
   const waiting = isWaitingForClaude(task);
   return (
@@ -138,6 +139,9 @@ function TaskDetails({ info }: { info: TaskInfo }) {
             ))}
           </tbody>
         </table>
+      </Section>
+      <Section id="output" title="Output">
+        <LogView lines={detail.logs} dropped={detail.dropped} status={task.status} />
       </Section>
     </>
   );
