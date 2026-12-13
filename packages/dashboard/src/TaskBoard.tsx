@@ -1,6 +1,8 @@
 import type { Task } from "@yardmaster/core";
 import { type Column, columnsOf, isWaitingForClaude, type TaskMap } from "./board.js";
 import type { ConnectionState } from "./live.js";
+import { ResourceMeters } from "./ResourceMeters.js";
+import { isSampled, type ResourceMap, type ResourceSample } from "./resources.js";
 import { hrefOf } from "./route.js";
 
 const CONNECTION_LABEL: Record<ConnectionState, string> = {
@@ -12,6 +14,7 @@ const CONNECTION_LABEL: Record<ConnectionState, string> = {
 /** The whole board: a header with the connection state, then one column per COLUMNS entry. */
 export function TaskBoard(props: {
   tasks: TaskMap;
+  resources: ResourceMap;
   connection: ConnectionState;
   error: string | null;
 }) {
@@ -34,7 +37,7 @@ export function TaskBoard(props: {
       ) : null}
       <main className="board">
         {columns.map(({ column, tasks }) => (
-          <BoardColumn key={column.id} column={column} tasks={tasks} />
+          <BoardColumn key={column.id} column={column} tasks={tasks} resources={props.resources} />
         ))}
       </main>
     </div>
@@ -50,7 +53,8 @@ export function ConnectionStatus({ connection }: { connection: ConnectionState }
   );
 }
 
-function BoardColumn({ column, tasks }: { column: Column; tasks: Task[] }) {
+function BoardColumn(props: { column: Column; tasks: Task[]; resources: ResourceMap }) {
+  const { column, tasks } = props;
   const headingId = `column-${column.id}`;
   return (
     <section className="column" aria-labelledby={headingId}>
@@ -61,7 +65,11 @@ function BoardColumn({ column, tasks }: { column: Column; tasks: Task[] }) {
       <ul>
         {tasks.map((task) => (
           <li key={task.id}>
-            <TaskCard task={task} showStatus={column.statuses.length > 1} />
+            <TaskCard
+              task={task}
+              showStatus={column.statuses.length > 1}
+              resources={props.resources[task.id]}
+            />
           </li>
         ))}
       </ul>
@@ -69,8 +77,13 @@ function BoardColumn({ column, tasks }: { column: Column; tasks: Task[] }) {
   );
 }
 
-/** One task: title, id, worker and tier, plus whatever needs attention. */
-export function TaskCard({ task, showStatus }: { task: Task; showStatus: boolean }) {
+/** One task: title, id, worker and tier, plus whatever needs attention and live resources. */
+export function TaskCard(props: {
+  task: Task;
+  showStatus: boolean;
+  resources?: ResourceSample | undefined;
+}) {
+  const { task, showStatus } = props;
   const waiting = isWaitingForClaude(task);
   const stats = task.diff_stats;
   return (
@@ -95,6 +108,9 @@ export function TaskCard({ task, showStatus }: { task: Task; showStatus: boolean
           +{stats.insertions} −{stats.deletions} in {stats.files_changed}{" "}
           {stats.files_changed === 1 ? "file" : "files"}
         </p>
+      ) : null}
+      {isSampled(task.status) ? (
+        <ResourceMeters sample={props.resources} budgets={task.budgets} />
       ) : null}
     </article>
   );

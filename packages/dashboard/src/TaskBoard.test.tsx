@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { fromList } from "./board.js";
+import type { ResourceMap } from "./resources.js";
 import { TaskBoard } from "./TaskBoard.js";
 import { makeTask } from "./test-fixtures.js";
 
@@ -8,7 +9,11 @@ const render = (
   tasks = fromList([]),
   connection: "live" | "reconnecting" = "live",
   error: string | null = null,
-) => renderToStaticMarkup(<TaskBoard tasks={tasks} connection={connection} error={error} />);
+  resources: ResourceMap = {},
+) =>
+  renderToStaticMarkup(
+    <TaskBoard tasks={tasks} resources={resources} connection={connection} error={error} />,
+  );
 
 describe("TaskBoard", () => {
   it("renders every column with counts, empty ones included", () => {
@@ -51,6 +56,17 @@ describe("TaskBoard", () => {
     expect(html).toContain("Monitor unreachable, retrying…");
     expect(html).toContain("<code>yardmaster up</code>");
     expect(html).toContain('role="alert">Couldn&#x27;t load tasks: boom</p>');
+  });
+
+  it("shows resource meters on running cards only", () => {
+    const tasks = fromList([
+      makeTask("r", { status: "running" }),
+      makeTask("q", { status: "needs_review" }),
+    ]);
+    const resources = { r: { at: "t", disk_mb: 12 }, q: { at: "t", disk_mb: 34 } };
+    const html = render(tasks, "live", null, resources);
+    expect(html).toContain('<meter aria-label="Disk" aria-valuetext="12 of 2048 MiB"');
+    expect(html).not.toContain("34 of");
   });
 
   it("escapes task text instead of injecting it", () => {

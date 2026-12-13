@@ -4,6 +4,8 @@ import { DiffView } from "./DiffView.js";
 import type { DetailSnapshot, TaskInfo } from "./detail.js";
 import { LogView } from "./LogView.js";
 import type { ConnectionState } from "./live.js";
+import { ResourceMeters } from "./ResourceMeters.js";
+import { isSampled, type ResourceSample } from "./resources.js";
 import { ConnectionStatus } from "./TaskBoard.js";
 
 /** One task's page: what it is, where it stands, and how it got there. */
@@ -11,6 +13,8 @@ export function TaskPage(props: {
   id: string;
   detail: DetailSnapshot;
   connection: ConnectionState;
+  /** The task's latest resource sample, from the board's stream. */
+  resources?: ResourceSample | undefined;
 }) {
   const { detail, id } = props;
   return (
@@ -37,7 +41,7 @@ export function TaskPage(props: {
             </p>
           </>
         ) : detail.info ? (
-          <TaskDetails info={detail.info} detail={detail} />
+          <TaskDetails info={detail.info} detail={detail} resources={props.resources} />
         ) : (
           <p className="hint">
             Loading task <code>{id}</code>…
@@ -48,7 +52,12 @@ export function TaskPage(props: {
   );
 }
 
-function TaskDetails({ info, detail }: { info: TaskInfo; detail: DetailSnapshot }) {
+function TaskDetails(props: {
+  info: TaskInfo;
+  detail: DetailSnapshot;
+  resources: ResourceSample | undefined;
+}) {
+  const { info, detail } = props;
   const { task, history, handoff } = info;
   const waiting = isWaitingForClaude(task);
   return (
@@ -75,6 +84,17 @@ function TaskDetails({ info, detail }: { info: TaskInfo; detail: DetailSnapshot 
           </Fact>
         </dl>
       </div>
+      {isSampled(task.status) ? (
+        <Section id="resources" title="Resources">
+          {props.resources ? null : (
+            <p className="empty">
+              No readings yet. Disk is sampled every few seconds; memory and CPU only while
+              acceptance commands run in Docker.
+            </p>
+          )}
+          <ResourceMeters sample={props.resources} budgets={task.budgets} />
+        </Section>
+      ) : null}
       <Section id="spec" title="Spec">
         <pre className="text">{task.spec}</pre>
       </Section>

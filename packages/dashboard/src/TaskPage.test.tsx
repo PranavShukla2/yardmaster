@@ -63,6 +63,19 @@ describe("TaskPage", () => {
     expect(html).toContain("Do the thing.");
   });
 
+  it("shows live resources while the task runs, and says when there are none yet", () => {
+    const running = snapshotOf({ task: makeTask("t1", { status: "verifying" }) });
+    const sample = { at: "t", mem_mb: 300, mem_limit_mb: 1024, cpu_percent: 80 };
+    const html = renderToStaticMarkup(
+      <TaskPage id="t1" detail={running} connection="live" resources={sample} />,
+    );
+    expect(html).toContain('<h2 id="section-resources">Resources</h2>');
+    expect(html).toContain('aria-valuetext="300 of 1024 MiB"');
+    expect(html).toContain('aria-valuetext="80% of 200% (2 cores)"');
+    expect(renderPage(running)).toContain("No readings yet.");
+    expect(renderPage(snapshotOf({}))).not.toContain("Resources");
+  });
+
   it("covers loading, unknown task and load errors", () => {
     expect(renderPage(snapshotOf(null))).toContain("Loading task <code>t1</code>");
     const missing = renderPage(snapshotOf(null, { status: "not_found" }));

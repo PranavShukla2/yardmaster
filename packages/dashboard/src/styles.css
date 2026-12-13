@@ -130,6 +130,29 @@ body {
   font-size: 0.8rem;
 }
 
+.meters {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  font-size: 0.8rem;
+}
+
+/* A grid per row rather than display: contents, which drops list semantics in some browsers. */
+.meters li {
+  display: grid;
+  grid-template-columns: 4em minmax(60px, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.meters meter {
+  width: 100%;
+}
+
+.meter-text {
+  color: var(--muted);
+}
+
 .badges {
   display: flex;
   flex-wrap: wrap;

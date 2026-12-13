@@ -1,6 +1,7 @@
 import type { Task } from "@yardmaster/core";
 import type { StreamMessage } from "@yardmaster/monitor";
 import { applyMessage, fromList, type TaskMap } from "./board.js";
+import { applyResources, pruneResources, type ResourceMap } from "./resources.js";
 
 /** What the board shows about its link to the monitor. */
 export type ConnectionState = "connecting" | "live" | "reconnecting";
@@ -8,6 +9,8 @@ export type ConnectionState = "connecting" | "live" | "reconnecting";
 /** A snapshot for React (useSyncExternalStore): replaced, never mutated. */
 export interface LiveSnapshot {
   tasks: TaskMap;
+  /** The latest resource sample of each running task. */
+  resources: ResourceMap;
   connection: ConnectionState;
   /** The last error worth showing, e.g. "the monitor isn't running". */
   error: string | null;
@@ -45,7 +48,7 @@ const MAX_BACKOFF_MS = 10_000;
  * backoff when the monitor restarts or isn't running yet.
  */
 export class LiveBoard {
-  #snapshot: LiveSnapshot = { tasks: {}, connection: "connecting", error: null };
+  #snapshot: LiveSnapshot = { tasks: {}, resources: {}, connection: "connecting", error: null };
   readonly #listeners = new Set<() => void>();
   readonly #streamListeners = new Set<StreamListener>();
   #socket: SocketLike | undefined;
@@ -109,7 +112,10 @@ export class LiveBoard {
         return;
       }
       const tasks = applyMessage(this.#snapshot.tasks, message);
-      if (tasks !== this.#snapshot.tasks) this.#set({ tasks });
+      const resources = applyResources(this.#snapshot.resources, message);
+      if (tasks !== this.#snapshot.tasks || resources !== this.#snapshot.resources) {
+        this.#set({ tasks, resources });
+      }
     };
     socket.onclose = () => {
       if (this.#stopped) return;
@@ -134,10 +140,16 @@ export class LiveBoard {
     } catch (cause) {
       error = `Couldn't load tasks: ${cause instanceof Error ? cause.message : String(cause)}`;
     }
+    let resources = pruneResources(this.#snapshot.resources, tasks);
     // Replay what streamed in meanwhile, so a list fetched just before an event can't undo it.
-    for (const message of this.#pending ?? []) tasks = applyMessage(tasks, message);
+    for (const message of this.#pending ?? []) {
+      tasks = applyMessage(tasks, message);
+      resources = applyResources(resources, message);
+    }
     this.#pending = undefined;
-    this.#set(error ? { tasks, error } : { tasks, connection: "live", error: null });
+    this.#set(
+      error ? { tasks, resources, error } : { tasks, resources, connection: "live", error: null },
+    );
   }
 
   #set(patch: Partial<LiveSnapshot>): void {
