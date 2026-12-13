@@ -19,9 +19,7 @@ export function TaskBoard(props: {
     <div className="app">
       <header className="header">
         <h1>Yardmaster</h1>
-        <p className={`connection connection-${props.connection}`} role="status" aria-live="polite">
-          {CONNECTION_LABEL[props.connection]}
-        </p>
+        <ConnectionStatus connection={props.connection} />
       </header>
       {props.error ? (
         <p className="error" role="alert">
@@ -39,6 +37,15 @@ export function TaskBoard(props: {
         ))}
       </main>
     </div>
+  );
+}
+
+/** The link to the monitor, announced politely when it changes. */
+export function ConnectionStatus({ connection }: { connection: ConnectionState }) {
+  return (
+    <p className={`connection connection-${connection}`} role="status" aria-live="polite">
+      {CONNECTION_LABEL[connection]}
+    </p>
   );
 }
 

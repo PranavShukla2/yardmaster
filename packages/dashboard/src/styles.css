@@ -163,3 +163,84 @@ body {
   color: var(--accent);
   font-weight: 600;
 }
+
+a {
+  color: var(--accent);
+}
+
+.back {
+  text-decoration: none;
+}
+
+.task-page {
+  display: grid;
+  gap: 12px;
+  max-width: 1100px;
+  margin-top: 12px;
+}
+
+.task-page h1 {
+  margin: 0 0 8px;
+  font-size: 1.3rem;
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  margin: 0;
+}
+
+.facts dt {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.facts dd {
+  margin: 0;
+}
+
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 14px;
+}
+
+.panel h2 {
+  margin: 0 0 8px;
+  font-size: 1rem;
+}
+
+.text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: inherit;
+}
+
+.commands,
+.feedback {
+  margin: 0;
+  padding-left: 20px;
+}
+
+.feedback li + li {
+  margin-top: 8px;
+}
+
+.history {
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+.history th,
+.history td {
+  text-align: left;
+  padding: 2px 16px 2px 0;
+}
+
+.history th {
+  color: var(--muted);
+  font-weight: normal;
+}
