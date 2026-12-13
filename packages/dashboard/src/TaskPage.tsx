@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { isWaitingForClaude } from "./board.js";
+import { DiffView } from "./DiffView.js";
 import type { DetailSnapshot, TaskInfo } from "./detail.js";
 import { LogView } from "./LogView.js";
 import type { ConnectionState } from "./live.js";
@@ -142,6 +143,9 @@ function TaskDetails({ info, detail }: { info: TaskInfo; detail: DetailSnapshot 
       </Section>
       <Section id="output" title="Output">
         <LogView lines={detail.logs} dropped={detail.dropped} status={task.status} />
+      </Section>
+      <Section id="diff" title="Diff">
+        <DiffView files={detail.diff} noDiff={detail.noDiff} stats={task.diff_stats} />
       </Section>
     </>
   );
