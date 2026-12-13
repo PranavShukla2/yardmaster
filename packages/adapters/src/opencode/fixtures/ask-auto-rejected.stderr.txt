@@ -1,0 +1,1 @@
+[93m[1m! [0mpermission requested: bash (printf x > ../outside-bash-ask.txt); auto-rejecting
