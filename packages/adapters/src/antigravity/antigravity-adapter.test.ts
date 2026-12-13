@@ -1,4 +1,5 @@
-import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,6 +11,7 @@ import {
   antigravityArgs,
   exhaustedQuota,
   promptMessage,
+  TASK_TMP_DIR,
 } from "./antigravity-adapter.js";
 
 const fixture = (name: string) => fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url));
@@ -28,7 +30,13 @@ const ECHO = `
 let stdin = "";
 process.stdin.on("data", (d) => (stdin += d));
 process.stdin.on("end", () =>
-  console.log("ECHO " + JSON.stringify({ argv: process.argv.slice(1), cwd: process.cwd(), stdin })),
+  console.log("ECHO " + JSON.stringify({
+    argv: process.argv.slice(1),
+    cwd: process.cwd(),
+    stdin,
+    tmp: process.env.TMPDIR,
+    ignore: require("node:fs").readFileSync(process.env.TMPDIR + "/.gitignore", "utf8"),
+  })),
 );
 `;
 
@@ -116,6 +124,24 @@ describe("AntigravityAdapter.run", () => {
     expect(seen.cwd).toBe(await realpath(dir));
     expect(seen.stdin).toBe(promptMessage(prompt));
     expect(JSON.parse(seen.stdin)).toEqual({ event: "user", message: { content: prompt } });
+  });
+
+  it("gives agy a self-ignoring TMPDIR in the worktree and removes it afterwards", async () => {
+    const adapter = new AntigravityAdapter({}, { command: [node, "-e", ECHO, "--"] });
+    const events = await collect(adapter.run(task(), new AbortController().signal));
+    const echo = events.find((e) => e.type === "log" && e.line.startsWith("ECHO "));
+    const seen = JSON.parse(echo?.type === "log" ? echo.line.slice(5) : "{}");
+    expect(seen.tmp).toBe(join(dir, TASK_TMP_DIR));
+    expect(seen.ignore).toBe("*\n");
+    expect(existsSync(join(dir, ".yardmaster"))).toBe(false);
+
+    // A .yardmaster/ folder that holds anything else is kept.
+    await mkdir(join(dir, ".yardmaster"));
+    await writeFile(join(dir, ".yardmaster", "keep.txt"), "x");
+    await collect(adapter.run(task(), new AbortController().signal));
+    expect(existsSync(join(dir, TASK_TMP_DIR))).toBe(false);
+    expect(existsSync(join(dir, ".yardmaster", "keep.txt"))).toBe(true);
+    await rm(join(dir, ".yardmaster"), { recursive: true });
   });
 
   it("renders a recorded SUCCESS run and exits 0", async () => {

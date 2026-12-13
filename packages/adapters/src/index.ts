@@ -12,6 +12,7 @@ export {
   AntigravityAdapter,
   type AntigravityAdapterOptions,
   antigravityArgs,
+  TASK_TMP_DIR,
 } from "./antigravity/antigravity-adapter.js";
 export {
   type CliInvocation,
