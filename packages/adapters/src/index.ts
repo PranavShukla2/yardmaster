@@ -8,6 +8,12 @@ export {
   type WorkerHealth,
 } from "./adapter.js";
 export {
+  AGY_SESSION_SETTINGS,
+  AntigravityAdapter,
+  type AntigravityAdapterOptions,
+  antigravityArgs,
+} from "./antigravity/antigravity-adapter.js";
+export {
   type CliInvocation,
   type QuickResult,
   runCli,
