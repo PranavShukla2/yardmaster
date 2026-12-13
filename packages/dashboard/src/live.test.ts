@@ -96,4 +96,20 @@ describe("LiveBoard", () => {
     sockets[0]?.onclose?.();
     expect(timers).toEqual([]);
   });
+
+  it("shares the stream with other listeners, events during the load included", async () => {
+    const { board, sockets } = harness([[makeTask("a")]]);
+    const seen: string[] = [];
+    const detach = board.listen({
+      opened: () => seen.push("opened"),
+      message: (message) => seen.push(message.type),
+    });
+    board.start();
+    sockets[0]?.onopen?.();
+    send(sockets[0], { type: "task.log", payload: { task_id: "a", stream: "stdout", line: "hi" } });
+    await flush();
+    detach();
+    send(sockets[0], { type: "task.created", payload: { task: makeTask("b") } });
+    expect(seen).toEqual(["opened", "task.log"]);
+  });
 });
