@@ -27,3 +27,13 @@ export {
   type FakeScript,
   OutsideWorktreeError,
 } from "./fake-adapter.js";
+export { renderOpenCodeLine } from "./opencode/events.js";
+export {
+  EXAMPLE_FREE_MODEL,
+  OPENCODE_AGENT,
+  OpenCodeAdapter,
+  type OpenCodeAdapterDeps,
+  type OpenCodeWorker,
+  openCodeInvocation,
+  openCodeSessionConfig,
+} from "./opencode/opencode-adapter.js";

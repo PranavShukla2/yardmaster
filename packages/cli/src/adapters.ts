@@ -1,10 +1,16 @@
-import { CodexAdapter, FakeAdapter, type WorkerAdapter } from "@yardmaster/adapters";
+import {
+  CodexAdapter,
+  FakeAdapter,
+  OpenCodeAdapter,
+  type WorkerAdapter,
+} from "@yardmaster/adapters";
 import { type Config, claudeModelFor, type WorkerConfig } from "@yardmaster/core";
 
 /** Adapters this build ships, by worker id. Real CLIs join as their adapters land (M2). */
 export const ADAPTERS: Readonly<Record<string, (worker: WorkerConfig) => WorkerAdapter>> = {
   fake: () => new FakeAdapter(),
   codex: (worker) => new CodexAdapter({ worker }),
+  opencode: (worker) => new OpenCodeAdapter(worker),
 };
 
 /**
