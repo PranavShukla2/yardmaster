@@ -18,6 +18,9 @@ export interface DockerLimits {
   user?: string;
 }
 
+/** The container label that names the task a container runs for. */
+export const TASK_LABEL = "yardmaster.task";
+
 /**
  * The `docker run` arguments for one command: the worktree mounted read-write at /work and
  * nothing else writable, no capabilities, no privilege escalation, capped memory/CPU/pids,
@@ -29,6 +32,7 @@ export function buildRunArgs(
   cwd: string,
   limits: DockerLimits,
   env: Record<string, string> = {},
+  taskId?: string,
 ): string[] {
   const args = [
     "run",
@@ -60,6 +64,7 @@ export function buildRunArgs(
     "--workdir",
     "/work",
   ];
+  if (taskId) args.push("--label", `${TASK_LABEL}=${taskId}`);
   if (limits.user) args.push("--user", limits.user);
   for (const [key, value] of Object.entries({ CI: "1", HOME: "/tmp", ...env })) {
     args.push("--env", `${key}=${value}`);
@@ -109,7 +114,7 @@ export class DockerExecutor implements CommandExecutor {
     return new Promise((resolve, reject) => {
       const child = spawn(
         "docker",
-        buildRunArgs(name, command, options.cwd, this.limits, options.env),
+        buildRunArgs(name, command, options.cwd, this.limits, options.env, options.taskId),
         {
           stdio: ["ignore", "pipe", "pipe"],
         },

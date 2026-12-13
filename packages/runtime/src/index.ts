@@ -9,8 +9,16 @@ export {
   buildRunArgs,
   DockerExecutor,
   type DockerLimits,
+  TASK_LABEL,
   wasOomKilled,
 } from "./docker-executor.js";
+export {
+  type ContainerUsage,
+  type DockerRun,
+  parseSizeMb,
+  parseStatsLine,
+  sampleTaskContainers,
+} from "./docker-stats.js";
 export {
   type CommandExecutor,
   type ExecOptions,

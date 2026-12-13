@@ -152,6 +152,7 @@ export class TaskRunner {
       commandTimeoutS: verifying.budgets.timeout_s,
       totalTimeoutS: verifying.budgets.timeout_s,
       signal,
+      taskId: task.id,
       onLine: (_command, stream, line) => this.#log(task.id, stream, line),
     });
     if (signal.aborted) return this.#stopped(task.id, signal);

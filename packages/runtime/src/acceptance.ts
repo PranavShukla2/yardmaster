@@ -35,6 +35,8 @@ export interface AcceptanceOptions {
   onLine?: (command: string, stream: "stdout" | "stderr", line: string) => void;
   /** How many lines of output to keep per command. Default 60. */
   tailLines?: number;
+  /** Labels each command's container with the task, for resource meters. */
+  taskId?: string;
 }
 
 /**
@@ -69,6 +71,7 @@ export async function runAcceptance(
       cwd: options.cwd,
       timeoutMs: Math.min(options.commandTimeoutS * 1_000, remainingMs),
       ...(options.signal ? { signal: options.signal } : {}),
+      ...(options.taskId ? { taskId: options.taskId } : {}),
       onLine: (stream, raw) => {
         const line = redact(raw);
         tail.push(line);
