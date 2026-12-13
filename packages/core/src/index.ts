@@ -5,6 +5,7 @@ export {
   loadConfig,
   parseConfig,
   TierRuleSchema,
+  type WorkerConfig,
   WorkerConfigSchema,
 } from "./config.js";
 export { EventBus, type EventMap, type Handler, type HandlerErrorReporter } from "./event-bus.js";

@@ -4,10 +4,11 @@ import { type ClaudeModel, type Config, claudeModelFor, redact } from "@yardmast
 type Configured = Config["workers"][number];
 
 /** A configured worker as `list_workers` reports it. */
-export type WorkerStatus = Configured &
+export type WorkerStatus = Omit<Configured, "model"> &
   (
     | { kind: "claude"; model: ClaudeModel; health: null }
-    | { kind: "cli"; model: null; health: WorkerHealth }
+    /** `model` is the configured CLI model, or null for the CLI's default. */
+    | { kind: "cli"; model: string | null; health: WorkerHealth }
   );
 
 /** How long one adapter's detect() may take before it is reported as unresponsive. */
@@ -30,7 +31,7 @@ export async function workerStatuses(
       return {
         ...worker,
         kind: "cli",
-        model: null,
+        model: worker.model ?? null,
         health: await detect(worker.id, adapters, timeoutMs),
       };
     }),
