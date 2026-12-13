@@ -39,7 +39,12 @@ describe("yardmaster CLI", () => {
   it("up starts the monitor with resolved paths and stops on signal", async () => {
     writeConfig({
       version: 1,
-      workers: [{ id: "fake" }, { id: "gemini" }, { id: "claude-opus", tiers: ["deep"] }],
+      workers: [
+        { id: "fake" },
+        { id: "antigravity", model: "gemini-4-hydrogen-low" },
+        { id: "gemini" },
+        { id: "claude-opus", tiers: ["deep"] },
+      ],
     });
     const close = vi.fn(async () => undefined);
     let seen: MonitorOptions | undefined;
@@ -59,7 +64,7 @@ describe("yardmaster CLI", () => {
       dbPath: join(dir, ".yardmaster", "yardmaster.db"),
       concurrency: 3,
     });
-    expect([...(seen?.adapters.keys() ?? [])]).toEqual(["fake"]);
+    expect([...(seen?.adapters.keys() ?? [])]).toEqual(["fake", "antigravity"]);
     expect(err).toContain(
       '[yardmaster] worker "gemini" has no adapter in this version; its tasks will fail.',
     );

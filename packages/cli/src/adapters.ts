@@ -1,4 +1,5 @@
 import {
+  AntigravityAdapter,
   CodexAdapter,
   FakeAdapter,
   OpenCodeAdapter,
@@ -11,6 +12,7 @@ export const ADAPTERS: Readonly<Record<string, (worker: WorkerConfig) => WorkerA
   fake: () => new FakeAdapter(),
   codex: (worker) => new CodexAdapter({ worker }),
   opencode: (worker) => new OpenCodeAdapter(worker),
+  antigravity: (worker) => new AntigravityAdapter(worker),
 };
 
 /**

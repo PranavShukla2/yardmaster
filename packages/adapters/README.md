@@ -20,9 +20,13 @@ logged in by the user. Adapters never read, copy or forward a CLI's credentials
 | Id | CLI | Verified version | Status |
 | --- | --- | --- | --- |
 | `fake` | none (scriptable test double) | n/a | ✅ tests only |
-| `gemini` | Gemini CLI / Antigravity | not yet verified | 📋 #25 |
+| `antigravity` | Antigravity CLI (`agy`) | 1.5.30 (2026-12-13, macOS) | 🧪 #25 |
 | `opencode` | OpenCode (`opencode run`) | 1.19.6 (2026-12-13) | 🧪 free models only, see below |
 | `codex` | Codex CLI (`@openai/codex`) | 0.177.4 (2026-12-13) | 🧪 #27 |
+
+Gemini CLI is not listed: since 2026 it no longer serves personal Google accounts ("This
+client is no longer supported for Gemini Code Assist for individuals"). Google's replacement
+for them is `agy`, which has a free plan with weekly and five-hour limits.
 
 ## Codex
 
@@ -95,3 +99,37 @@ OpenCode's docs say some free models are offered so their providers can collect 
 improve the model, so don't send code you can't share. Not yet handled: when a free limit is
 hit, OpenCode retries with backoff before failing, so a run may end on Yardmaster's timeout
 rather than as `quota`.
+
+## `antigravity`: how agy is run
+
+```sh
+agy --input-format stream-json --output-format stream-json \
+    --mode accept-edits --sandbox \
+    --settings '{"toolPermission":"proceed-in-sandbox"}' \
+    --disable-slash-commands --print-timeout <timeout>s [--model <slug>]
+```
+
+The prompt goes to stdin as `{"event":"user","message":{"content":"..."}}`, so it never
+appears in argv. Why each flag ([headless docs](https://antigravity.google/docs/cli/headless),
+[permissions](https://antigravity.google/docs/cli/permissions),
+[sandbox](https://antigravity.google/docs/sandbox/)):
+
+- `--mode accept-edits` approves file edits inside the workspace (the task's worktree). Edits
+  anywhere else need approval, which headless mode can't ask for, so agy denies them.
+- `--sandbox` with `toolPermission: proceed-in-sandbox` lets shell commands run without
+  approval, but only inside agy's terminal sandbox (Seatbelt on macOS). Commands can write the
+  worktree (not its `.git`), the temp dirs and tool caches such as `~/.cache` (narrowing that is #106); the rest of the
+  home directory, including the repo checkout around the worktree, is off limits, and there is
+  no network. Without this setting, headless mode denies every command, even `ls`.
+- `--settings` applies to this session only and is never saved; the user's
+  `~/.gemini/antigravity-cli/settings.json` is not touched. `--dangerously-skip-permissions`
+  is never used.
+- `--disable-slash-commands` keeps a prompt that starts with `/` from being run as a CLI command.
+- agy exits 0 even when the turn ends in `ERROR` or a tool was denied. The adapter turns a run
+  without a `SUCCESS` result into exit code 1; denied actions are logged, and the acceptance
+  commands decide whether the work is done.
+
+`detect()` runs `agy --version`, `agy login --status` (exit code only; its output names the
+account) and `agy usage --json`. agy keeps its sign-in in the OS keychain, so it runs on the
+host, not in a container. `GEMINI_API_KEY` is never passed to it, so it can't switch to
+per-token billing. Recorded outputs and what they show: [`src/antigravity/fixtures`](src/antigravity/fixtures/README.md).

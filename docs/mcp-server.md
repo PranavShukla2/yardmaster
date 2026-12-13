@@ -7,8 +7,8 @@ the **monitor daemon**, which owns the task queue and runs the tasks
 you close Claude Code.
 
 > **Status: 🧪 experimental.** The tools and the monitor are tested end to end, but only against
-> the built-in fake worker. The OpenCode adapter is experimental; Gemini and Codex are still
-> planned.
+> the built-in fake worker. The Codex, OpenCode and Antigravity (`agy`) adapters exist but
+> are experimental.
 > See the feature table in the [README](../README.md).
 
 ## Register the server
