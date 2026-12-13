@@ -20,6 +20,7 @@ import { registerDashboard } from "./dashboard-static.js";
 import type { IntegrationState } from "./integration-watch.js";
 import { refuseReason } from "./request-guard.js";
 import { SubmitError } from "./scheduler.js";
+import type { TaskLogView } from "./task-logs.js";
 import type { WorkerStatus } from "./workers.js";
 
 /** What the API needs. Everything is injected, so tests can use fakes. */
@@ -44,6 +45,8 @@ export interface AppDeps {
   integration?: () => IntegrationState;
   /** Every configured worker with its health (workerStatuses). */
   workers: () => Promise<WorkerStatus[]>;
+  /** Recent log lines per task. Unset: every task reads as having no kept output. */
+  logs?: { get(taskId: string): TaskLogView };
   /** The built dashboard (packages/dashboard/dist), served at /. Unset: / explains how to build it. */
   dashboardDir?: string;
   /** Where Claude Code hook events are republished. */
@@ -180,6 +183,12 @@ export function createApp(deps: AppDeps): FastifyInstance {
       result_summary: `Merged into "${branch}" as ${result.commit.slice(0, 12)}.`,
     });
     return deps.store.transition(id, "accepted");
+  });
+
+  app.get("/api/tasks/:id/logs", async (request) => {
+    const { id } = TaskParams.parse(request.params);
+    deps.store.require(id);
+    return deps.logs?.get(id) ?? { lines: [], dropped: 0 };
   });
 
   app.get("/api/tasks/:id/diff", async (request, reply) => {

@@ -4,6 +4,7 @@ import type { FastifyInstance } from "fastify";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type AppDeps, createApp } from "./app.js";
 import { SubmitError } from "./scheduler.js";
+import { TaskLogs } from "./task-logs.js";
 
 const T = "2026-12-05T10:00:00.000Z";
 let store: TaskStore;
@@ -41,6 +42,7 @@ const workersConfig = parseConfig({
   ],
 });
 const tick = vi.fn();
+const logs = new TaskLogs();
 let accept: AppDeps["accept"];
 let submit: (id: string) => void;
 
@@ -55,6 +57,7 @@ function makeApp(config: Config = workersConfig): FastifyInstance {
     },
     requeueOrFail: (id) => store.transition(id, "queued"),
     diff: async (id) => `diff --git a/x b/x\n+change for ${id}\n`,
+    logs,
     accept: async (task) => accept(task),
     workers: async () => [
       {
@@ -335,5 +338,17 @@ describe("monitor API: writes", () => {
     const res = await app.inject({ url: "/api/tasks/a/diff", headers: local });
     expect(res.headers["content-type"]).toMatch(/^text\/x-diff/);
     expect(res.body).toContain("+change for a");
+  });
+
+  it("serves a task's kept log lines, and 404s for an unknown task", async () => {
+    add("a");
+    expect((await app.inject({ url: "/api/tasks/a/logs", headers: local })).json()).toEqual({
+      lines: [],
+      dropped: 0,
+    });
+    logs.add({ task_id: "a", stream: "stderr", line: "boom", at: T });
+    const res = await app.inject({ url: "/api/tasks/a/logs", headers: local });
+    expect(res.json()).toEqual({ lines: [{ stream: "stderr", line: "boom", at: T }], dropped: 0 });
+    expect((await app.inject({ url: "/api/tasks/zz/logs", headers: local })).statusCode).toBe(404);
   });
 });

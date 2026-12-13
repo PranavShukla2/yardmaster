@@ -27,6 +27,7 @@ import { DiskWatcher } from "./disk-watcher.js";
 import { attachEventStream } from "./event-stream.js";
 import { IntegrationWatch } from "./integration-watch.js";
 import { Scheduler } from "./scheduler.js";
+import { TaskLogs } from "./task-logs.js";
 import { workerStatuses } from "./workers.js";
 
 /** What `yardmaster up` passes in. */
@@ -118,6 +119,8 @@ export async function startMonitor(options: MonitorOptions): Promise<RunningMoni
     bus,
   });
   const watcher = new DiskWatcher({ store, scheduler, bus });
+  const logs = new TaskLogs();
+  const stopKeepingLogs = logs.attach(bus);
   const integration = new IntegrationWatch({
     branch: config.integration_branch,
     bus,
@@ -141,6 +144,7 @@ export async function startMonitor(options: MonitorOptions): Promise<RunningMoni
     config,
     scheduler,
     bus,
+    logs,
     requeueOrFail: (id) => runner.requeueOrFail(id),
     diff: (id) => worktrees.diff(id),
     workers: () => workerStatuses(config, adapters),
@@ -179,6 +183,7 @@ export async function startMonitor(options: MonitorOptions): Promise<RunningMoni
     isolation: image ? "container" : "none",
     async close() {
       watcher.stop();
+      stopKeepingLogs();
       await integration.stop();
       await scheduler.stop();
       await stream.close();
