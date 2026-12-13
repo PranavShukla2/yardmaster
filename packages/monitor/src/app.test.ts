@@ -64,6 +64,7 @@ function makeApp(config: Config = workersConfig): FastifyInstance {
         id: "claude-opus",
         enabled: true,
         tiers: ["deep"],
+        out_of_quota_since: null,
         kind: "claude",
         model: "opus",
         health: null,

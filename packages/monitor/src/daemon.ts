@@ -29,7 +29,7 @@ import { attachEventStream } from "./event-stream.js";
 import { IntegrationWatch } from "./integration-watch.js";
 import { Scheduler } from "./scheduler.js";
 import { TaskLogs } from "./task-logs.js";
-import { workerStatuses } from "./workers.js";
+import { QuotaWatch, workerStatuses } from "./workers.js";
 
 /** What `yardmaster up` passes in. */
 export interface MonitorOptions {
@@ -124,6 +124,8 @@ export async function startMonitor(options: MonitorOptions): Promise<RunningMoni
   const containers = image ? new ContainerWatcher({ scheduler, bus, log }) : undefined;
   const logs = new TaskLogs();
   const stopKeepingLogs = logs.attach(bus);
+  const quota = new QuotaWatch();
+  const stopWatchingQuota = quota.attach(bus);
   const integration = new IntegrationWatch({
     branch: config.integration_branch,
     bus,
@@ -150,7 +152,7 @@ export async function startMonitor(options: MonitorOptions): Promise<RunningMoni
     logs,
     requeueOrFail: (id) => runner.requeueOrFail(id),
     diff: (id) => worktrees.diff(id),
-    workers: () => workerStatuses(config, adapters),
+    workers: () => workerStatuses(config, adapters, { outOfQuotaSince: quota.since }),
     integration: () => integration.state,
     // src/daemon.ts and dist/daemon.js both sit two levels below packages/.
     dashboardDir:
@@ -189,6 +191,7 @@ export async function startMonitor(options: MonitorOptions): Promise<RunningMoni
       watcher.stop();
       containers?.stop();
       stopKeepingLogs();
+      stopWatchingQuota();
       await integration.stop();
       await scheduler.stop();
       await stream.close();
