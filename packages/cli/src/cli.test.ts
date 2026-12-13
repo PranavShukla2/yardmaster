@@ -64,6 +64,7 @@ describe("yardmaster CLI", () => {
       '[yardmaster] worker "gemini" has no adapter in this version; its tasks will fail.',
     );
     expect(out[0]).toBe("Yardmaster monitor listening on http://127.0.0.1:4317 (Ctrl-C to stop).");
+    expect(out[1]).toBe("Dashboard: http://127.0.0.1:4317/");
     expect(close).toHaveBeenCalledOnce();
   });
 
