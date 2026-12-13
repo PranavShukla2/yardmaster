@@ -14,6 +14,7 @@ export {
   runQuick,
   workerEnv,
 } from "./cli-process.js";
+export { CodexAdapter, type CodexAdapterOptions } from "./codex/codex-adapter.js";
 export {
   FakeAdapter,
   type FakeAdapterOptions,
