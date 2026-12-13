@@ -52,7 +52,8 @@ engineer** and delegate work to other AI coding CLIs (Antigravity CLI, OpenCode,
 
 Verified CLI versions per adapter: Codex CLI 0.177.4, OpenCode 1.19.6 and Antigravity CLI
 (`agy`) 1.5.30 (all 2026-12-13). The full list, with the exact flags each adapter passes, is in
-[packages/adapters/README.md](packages/adapters/README.md).
+[packages/adapters/README.md](packages/adapters/README.md). How adapters work, how each one
+keeps writes inside the worktree, and how to add one: [docs/adapters.md](docs/adapters.md).
 
 To connect Claude Code to Yardmaster and see a worked example, read [docs/mcp-server.md](docs/mcp-server.md).
 
