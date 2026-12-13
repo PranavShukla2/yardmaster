@@ -21,7 +21,7 @@ logged in by the user. Adapters never read, copy or forward a CLI's credentials
 | --- | --- | --- | --- |
 | `fake` | none (scriptable test double) | n/a | ✅ tests only |
 | `gemini` | Gemini CLI / Antigravity | not yet verified | 📋 #25 |
-| `opencode` | OpenCode | not yet verified | 📋 #26 |
+| `opencode` | OpenCode (`opencode run`) | 1.19.6 (2026-12-13) | 🧪 free models only, see below |
 | `codex` | Codex CLI (`@openai/codex`) | 0.177.4 (2026-12-13) | 🧪 #27 |
 
 ## Codex
@@ -52,3 +52,46 @@ codex exec --sandbox workspace-write \
   in with anything other than ChatGPT as not usable, since an API key bills per token.
 
 Recorded output and where each failure pattern came from: [`src/codex/fixtures`](src/codex/fixtures/README.md).
+
+## OpenCode
+
+```sh
+printf '%s' "$PROMPT" | OPENCODE_CONFIG_CONTENT='<session config>' \
+  OPENCODE_DISABLE_AUTOUPDATE=1 OPENCODE_DISABLE_CLAUDE_CODE_PROMPT=1 \
+  opencode run --pure --agent yardmaster --model <worker.model> \
+    --format json --print-logs --log-level ERROR
+```
+
+Run in the task's worktree with the reduced environment from `workerEnv`. The prompt goes on
+stdin. `--format json` events become log lines (agent text, `[tool] status: target`, errors);
+`--print-logs --log-level ERROR` puts the real cause of OpenCode's generic "Unexpected server
+error" on stderr. `--pure` skips external plugins from the user's config. `--auto` is never
+passed.
+
+**Confinement.** OpenCode has no OS sandbox, so its permission rules are the only fence. The
+session config, passed only through `OPENCODE_CONFIG_CONTENT` (the user's
+`~/.config/opencode` is never touched), defines a `yardmaster` agent whose rules start with
+`"*": "deny"` and then allow `read` (except `.env` files), `edit` (covers write and patch),
+`glob`, `grep` and `todowrite`. `external_directory` denies every path outside the worktree.
+That includes OpenCode's `tool-output` dir, which OpenCode re-allows after user rules unless
+that exact pattern is denied. The shell (`bash`), subagents, web tools, skills and questions are
+denied explicitly. **The shell has to be denied:** OpenCode's path checks don't see shell
+redirections, and in a recorded run `printf x > ../outside.txt` wrote outside the worktree even
+with `external_directory: deny` (`src/opencode/fixtures/bash-allowed-escape.jsonl`). Yardmaster
+runs the acceptance commands itself, so the worker doesn't need a shell. Checked live with this
+adapter: the agent created and edited files in the worktree, and its writes to `../outside.txt`
+and to an absolute path elsewhere were denied.
+
+**"Ask" never hangs.** Without `--auto`, `opencode run` rejects every permission request that
+would ask and prints `! permission requested: …; auto-rejecting` on stderr. The model sees a
+failed tool call, and the run goes on.
+
+**Free models only.** `model` is required for this worker (e.g.
+`"opencode/deepseek-v4.1-flash-free"`). `opencode models opencode` lists the current free ids,
+which end in `-free`; the list changes over time, and `yardmaster doctor` names today's when
+the configured one is gone. Free models need no login. A paid provider would bill per token, so
+doctor warns about any model that isn't free; Yardmaster never adds or reads provider keys.
+OpenCode's docs say some free models are offered so their providers can collect feedback and
+improve the model, so don't send code you can't share. Not yet handled: when a free limit is
+hit, OpenCode retries with backoff before failing, so a run may end on Yardmaster's timeout
+rather than as `quota`.
