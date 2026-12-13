@@ -1,5 +1,6 @@
 export { type AppDeps, createApp } from "./app.js";
 export { CLAUDE_HOOKS_PATH } from "./claude-hooks.js";
+export { ContainerWatcher, type ContainerWatcherOptions } from "./container-watcher.js";
 export {
   dockerAnswers,
   type MonitorOptions,
