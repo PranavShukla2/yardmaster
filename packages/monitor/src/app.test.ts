@@ -96,10 +96,14 @@ describe("monitor API: reads", () => {
     expect(res.json()).toMatchObject([{ id: "claude-opus", kind: "claude", model: "opus" }]);
   });
 
-  it("reports health", async () => {
+  it("reports health and where acceptance commands run", async () => {
     const res = await app.inject({ url: "/api/health", headers: local });
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({ ok: true });
+    expect(res.json()).toEqual({ ok: true, isolation: "none" });
+    const docker = makeApp(parseConfig({ version: 1, isolation: { image: "node:24" } }));
+    const inDocker = await docker.inject({ url: "/api/health", headers: local });
+    expect(inDocker.json()).toEqual({ ok: true, isolation: "container" });
+    await docker.close();
   });
 
   it("lists tasks, optionally by status", async () => {
