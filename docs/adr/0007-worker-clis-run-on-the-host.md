@@ -44,8 +44,8 @@ Rejected:
 
 ## Consequences
 
-- Confinement differs by CLI, and so does its strength. agy's sandbox still lets commands write
-  to temp and cache dirs (tracked in #106). The adapters README says what each one allows.
+- Confinement differs by CLI, and so does its strength. agy's sandbox lets commands write to
+  temp and cache dirs unless told otherwise; the adapter denies them per session (#106). The adapters README says what each one allows.
 - Memory and CPU caps from `docker stats` apply to acceptance runs, not to the CLI process. The
   CLI is limited by time, process kill and disk only.
 - OpenCode is the one candidate for a containerized worker later, since it needs no

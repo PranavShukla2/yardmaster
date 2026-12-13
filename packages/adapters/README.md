@@ -103,9 +103,11 @@ rather than as `quota`.
 ## `antigravity`: how agy is run
 
 ```sh
+TMPDIR=<worktree>/.yardmaster/tmp \
 agy --input-format stream-json --output-format stream-json \
     --mode accept-edits --sandbox \
-    --settings '{"toolPermission":"proceed-in-sandbox"}' \
+    --settings '{"toolPermission":"proceed-in-sandbox",
+                 "permissions":{"deny":["write_file(/tmp)","write_file(/private/tmp)", …]}}' \
     --disable-slash-commands --print-timeout <timeout>s [--model <slug>]
 ```
 
@@ -117,17 +119,32 @@ appears in argv. Why each flag ([headless docs](https://antigravity.google/docs/
 - `--mode accept-edits` approves file edits inside the workspace (the task's worktree). Edits
   anywhere else need approval, which headless mode can't ask for, so agy denies them.
 - `--sandbox` with `toolPermission: proceed-in-sandbox` lets shell commands run without
-  approval, but only inside agy's terminal sandbox (Seatbelt on macOS). Commands can write the
-  worktree (not its `.git`), the temp dirs and tool caches such as `~/.cache` (narrowing that is #106); the rest of the
-  home directory, including the repo checkout around the worktree, is off limits, and there is
-  no network. Without this setting, headless mode denies every command, even `ls`.
+  approval, but only inside agy's terminal sandbox (Seatbelt on macOS). On its own, that
+  sandbox lets commands write the worktree (not its `.git`), `/tmp`, `$TMPDIR`, tool caches
+  and some of agy's own folders; the rest of the home directory, including the repo checkout
+  around the worktree, is off limits, and there is no network. Without this setting, headless
+  mode denies every command, even `ls`.
+- `permissions.deny` takes those extra places away again with one `write_file(<dir>)` rule
+  each: `/tmp`, Yardmaster's own `$TMPDIR`, `~/.cache`, `~/Library/Caches`, `~/.npm/_logs`,
+  the gradle and cargo caches, and agy's `knowledge` and `memory` folders (so one task can't
+  leave notes that steer the next). Rules take absolute paths, no globs, and cover everything
+  under them; each is given in both its written and resolved form (`/tmp`, `/private/tmp`),
+  as agy's profile lists both. A denied directory becomes unreadable to commands as well.
+- A directory that holds the worktree is not denied: agy applies deny rules to its own file
+  edits too, even inside the workspace, so a repo under `/tmp` keeps `/tmp` writable.
+- `TMPDIR` points at `<worktree>/.yardmaster/tmp`, which agy adds to the sandbox's writable
+  paths, so test runners that call `mkdtemp` still work, and temp files count toward the
+  task's disk cap. The folder holds a `.gitignore` of `*`, so it is never committed, and it
+  is removed when the run ends.
 - `--settings` applies to this session only and is never saved; the user's
   `~/.gemini/antigravity-cli/settings.json` is not touched. `--dangerously-skip-permissions`
   is never used.
 - `--disable-slash-commands` keeps a prompt that starts with `/` from being run as a CLI command.
 - agy exits 0 even when the turn ends in `ERROR` or a tool was denied. The adapter turns a run
   without a `SUCCESS` result into exit code 1; denied actions are logged, and the acceptance
-  commands decide whether the work is done.
+  commands decide whether the work is done. A denied file edit shows up as a tool error, but a
+  denied shell write is only an "operation not permitted" line inside a command's output, so
+  failing the run on every denial can't be done reliably.
 
 `detect()` runs `agy --version`, `agy login --status` (exit code only; its output names the
 account) and `agy usage --json`. agy keeps its sign-in in the OS keychain, so it runs on the
