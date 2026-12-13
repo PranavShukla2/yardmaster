@@ -41,7 +41,8 @@ const start = (overrides: Partial<Parameters<typeof startMonitor>[0]> = {}) =>
     ...overrides,
   });
 
-describe("startMonitor", () => {
+// Real git and child processes: seconds each, more on a loaded machine.
+describe("startMonitor", { timeout: 30_000 }, () => {
   it("runs a delegated task end to end and merges it on accept", async () => {
     monitor = await start();
     expect(monitor.isolation).toBe("none");
