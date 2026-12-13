@@ -112,6 +112,7 @@ async function up(argv: string[], io: CliIo): Promise<number> {
     return 1;
   }
   io.out(`Yardmaster monitor listening on ${monitor.url} (Ctrl-C to stop).`);
+  io.out(`Dashboard: ${monitor.url}/`);
   await (io.untilStopped ?? untilSignal)();
   io.out("Stopping: cancelling running attempts…");
   await monitor.close();
