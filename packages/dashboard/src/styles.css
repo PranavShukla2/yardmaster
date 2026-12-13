@@ -1,0 +1,165 @@
+:root {
+  color-scheme: light dark;
+  --bg: #f6f7f9;
+  --panel: #ffffff;
+  --text: #1b1f24;
+  --muted: #5d6673;
+  --border: #dde1e6;
+  --accent: #2f6feb;
+  --claude: #a35200;
+  --bad: #c62828;
+  --good: #1f7a3a;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111418;
+    --panel: #1a1f25;
+    --text: #e6e9ee;
+    --muted: #9aa4b1;
+    --border: #2c333b;
+    --accent: #6ea0ff;
+    --claude: #f0a35c;
+    --bad: #ff7b72;
+    --good: #56d364;
+  }
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.app {
+  padding: 16px 20px;
+}
+
+.header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.header h1 {
+  margin: 0;
+  font-size: 1.4rem;
+}
+
+.connection {
+  margin: 0;
+  color: var(--muted);
+}
+
+.connection-live::before {
+  content: "● ";
+  color: var(--good);
+}
+
+.connection-reconnecting::before {
+  content: "● ";
+  color: var(--bad);
+}
+
+.error {
+  color: var(--bad);
+}
+
+.hint {
+  color: var(--muted);
+}
+
+.board {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(220px, 1fr));
+  gap: 12px;
+  margin-top: 16px;
+  overflow-x: auto;
+}
+
+.column {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px;
+  min-height: 200px;
+}
+
+.column h2 {
+  margin: 0 0 8px;
+  font-size: 0.95rem;
+}
+
+.count {
+  color: var(--muted);
+  font-weight: normal;
+}
+
+.column ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.empty {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.card {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px 10px;
+}
+
+.card h3 {
+  margin: 0 0 4px;
+  font-size: 0.95rem;
+}
+
+.meta,
+.stats {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 6px 0 0;
+}
+
+.badges:empty {
+  display: none;
+}
+
+.badge {
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0 8px;
+  font-size: 0.75rem;
+}
+
+.badge-claude {
+  border-color: var(--claude);
+  color: var(--claude);
+}
+
+.badge-failed,
+.badge-cap_exceeded {
+  border-color: var(--bad);
+  color: var(--bad);
+}
+
+.tier-deep {
+  color: var(--accent);
+  font-weight: 600;
+}
