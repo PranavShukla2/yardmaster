@@ -67,7 +67,7 @@ adapter must switch on its CLI's own confinement and prove it with a recorded ru
 | --- | --- | --- |
 | `codex` | `--sandbox workspace-write` (Seatbelt on macOS) with `/tmp` and `$TMPDIR` excluded | a write to `../outside.txt` fails |
 | `opencode` | a session-only agent: read, search and edit only; shell denied; every path outside the worktree denied | `confined-run.jsonl`; `bash-allowed-escape.jsonl` shows why the shell is denied |
-| `antigravity` | `--mode accept-edits --sandbox` with `toolPermission: proceed-in-sandbox` (Seatbelt, no network) | edits outside the worktree are denied; temp and cache dirs are still writable (#106) |
+| `antigravity` | `--mode accept-edits --sandbox` with `toolPermission: proceed-in-sandbox` (Seatbelt, no network), session-only `write_file` deny rules for `/tmp`, `$TMPDIR`, tool caches and agy's memory, and a per-task `TMPDIR` in the worktree | edits outside the worktree are denied; `confined-run.stream.jsonl` and `tmp-denied.stream.jsonl` show temp, cache and memory writes refused. A directory that holds the worktree stays writable, so a repo under `/tmp` keeps `/tmp` |
 
 Acceptance commands are the step that actually runs the worker's code. They use Docker with
 memory, CPU and time caps whenever `isolation.image` is set.

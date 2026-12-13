@@ -230,6 +230,29 @@ describe("AntigravityAdapter.run", () => {
     expect(events.at(-1)).toEqual({ type: "exit", code: 0, signal: null });
   });
 
+  it("renders a confined run: temp dirs, caches and memory refused, tests pass", async () => {
+    const events = await collect(
+      replay(fixture("confined-run.stream.jsonl")).run(task(), new AbortController().signal),
+    );
+    const lines = events.flatMap((e) => (e.type === "log" ? [e.line] : []));
+    for (const refused of ["realtmp=1", "cache=1", "libcaches=1", "memory=1"]) {
+      expect(lines).toContain(`  | ${refused}`);
+    }
+    expect(lines).toContain("  | wt=0");
+    expect(lines).toContain("  | ℹ pass 1");
+    expect(events.at(-1)).toEqual({ type: "exit", code: 0, signal: null });
+  });
+
+  it("renders a denied /tmp: the shell write fails, and so does an edit under it", async () => {
+    const events = await collect(
+      replay(fixture("tmp-denied.stream.jsonl")).run(task(), new AbortController().signal),
+    );
+    const lines = events.flatMap((e) => (e.type === "log" ? [e.line] : []));
+    expect(lines).toContain("  | zsh:1: operation not permitted: /tmp/outside.txt");
+    expect(lines).toContain("  | wt=0");
+    expect(lines).toContainEqual(expect.stringMatching(/Matches user-configured deny rule/));
+  });
+
   it("fails a run that agy exits 0 on without a SUCCESS result", async () => {
     const error = await jsonl([{ event: "result", result: { status: "ERROR", error: "boom" } }]);
     const errored = await collect(replay(error).run(task(), new AbortController().signal));
