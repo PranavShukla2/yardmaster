@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
+import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import type { WorkerAdapter } from "@yardmaster/adapters";
 import {
@@ -42,6 +43,8 @@ export interface MonitorOptions {
   port?: number;
   /** Where startup notes and runtime errors go. Default console.error (stdout stays clean). */
   log?: (line: string) => void;
+  /** The built dashboard. Default: packages/dashboard/dist in this repo. */
+  dashboardDir?: string;
   /** Checks that Docker answers. Injectable for tests. */
   dockerAvailable?: () => Promise<boolean>;
 }
@@ -142,6 +145,9 @@ export async function startMonitor(options: MonitorOptions): Promise<RunningMoni
     diff: (id) => worktrees.diff(id),
     workers: () => workerStatuses(config, adapters),
     integration: () => integration.state,
+    // src/daemon.ts and dist/daemon.js both sit two levels below packages/.
+    dashboardDir:
+      options.dashboardDir ?? fileURLToPath(new URL("../../dashboard/dist", import.meta.url)),
     accept: async (task) => {
       const result = await mergeIntoIntegration({
         repoDir,

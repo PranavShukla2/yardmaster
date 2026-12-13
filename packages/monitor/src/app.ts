@@ -16,6 +16,7 @@ import { handoffFor, IntegrationError, type IntegrationResult } from "@yardmaste
 import Fastify, { type FastifyInstance } from "fastify";
 import { ZodError, z } from "zod";
 import { registerClaudeHooks } from "./claude-hooks.js";
+import { registerDashboard } from "./dashboard-static.js";
 import type { IntegrationState } from "./integration-watch.js";
 import { refuseReason } from "./request-guard.js";
 import { SubmitError } from "./scheduler.js";
@@ -43,6 +44,8 @@ export interface AppDeps {
   integration?: () => IntegrationState;
   /** Every configured worker with its health (workerStatuses). */
   workers: () => Promise<WorkerStatus[]>;
+  /** The built dashboard (packages/dashboard/dist), served at /. Unset: / explains how to build it. */
+  dashboardDir?: string;
   /** Where Claude Code hook events are republished. */
   bus?: YardmasterBus;
   now?: () => string;
@@ -196,5 +199,6 @@ export function createApp(deps: AppDeps): FastifyInstance {
     });
   }
 
+  registerDashboard(app, deps.dashboardDir);
   return app;
 }
