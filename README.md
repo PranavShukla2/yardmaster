@@ -31,7 +31,8 @@ engineer** and delegate work to other AI coding CLIs (Gemini CLI, OpenCode, Code
 | Task model + config schema, guarded state machine, SQLite store, event bus (library only) | ✅ |
 | Worktree manager, Docker runner with caps, acceptance runner, secret redaction (library only) | ✅ |
 | Task runner: one attempt end-to-end, verified against the fake adapter | ✅ |
-| Adapters: Gemini, OpenCode, Codex | 📋 M2 (needs each CLI installed to verify flags) |
+| Codex adapter (`codex exec`, writes confined to the worktree) | 🧪 (one real run through the adapter; not yet run by `yardmaster up`) |
+| Adapters: Gemini, OpenCode | 📋 M2 (needs each CLI installed to verify flags) |
 | Quota detection + fallback chain | ✅ (tested with the fake adapter only) |
 | Tier routing: tier + worker selection | ✅ |
 | Tier escalation after failures (retries per tier, ADR 0003) | ✅ (fake adapter only) |
@@ -48,7 +49,8 @@ engineer** and delegate work to other AI coding CLIs (Gemini CLI, OpenCode, Code
 | `yardmaster doctor` (repo, config, Docker, workers, monitor) | 🧪 |
 | `yardmaster init` (starter config; with consent: .gitignore, MCP registration, hooks) | 🧪 |
 
-Verified CLI versions per adapter will be listed here once adapters exist.
+Verified CLI versions per adapter: Codex CLI 0.177.4 (2026-12-13). The full list, with the exact
+flags each adapter passes, is in [packages/adapters/README.md](packages/adapters/README.md).
 
 To connect Claude Code to Yardmaster and see a worked example, read [docs/mcp-server.md](docs/mcp-server.md).
 
