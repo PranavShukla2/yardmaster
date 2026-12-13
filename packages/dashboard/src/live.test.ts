@@ -66,6 +66,25 @@ describe("LiveBoard", () => {
     expect(Object.keys(board.getSnapshot().tasks)).toEqual(["a", "b"]);
   });
 
+  it("keeps resource samples, those streamed during a load included, for running tasks", async () => {
+    const { board, sockets, timers } = harness([
+      [makeTask("a", { status: "running" })],
+      [makeTask("a", { status: "failed" })],
+    ]);
+    board.start();
+    sockets[0]?.onopen?.();
+    send(sockets[0], { type: "task.resources", payload: { task_id: "a", at: "t", disk_mb: 3 } });
+    await flush();
+    send(sockets[0], { type: "task.resources", payload: { task_id: "a", at: "u", mem_mb: 9 } });
+    expect(board.getSnapshot().resources).toEqual({ a: { at: "u", disk_mb: 3, mem_mb: 9 } });
+    // The task stopped while the board was disconnected: its sample goes with the reload.
+    sockets[0]?.onclose?.();
+    timers[0]?.fn();
+    sockets[1]?.onopen?.();
+    await flush();
+    expect(board.getSnapshot().resources).toEqual({});
+  });
+
   it("reconnects with backoff and reloads the list after a drop", async () => {
     const { board, sockets, timers, fetches } = harness([
       [makeTask("a")],
