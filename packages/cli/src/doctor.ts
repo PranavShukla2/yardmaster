@@ -84,6 +84,10 @@ export async function runDoctor(
     else if (!w.health.installed) warn(`${label}: not available. ${w.health.hint ?? ""}`.trimEnd());
     else if (w.health.authenticated === false)
       warn(`${label}: not logged in. ${w.health.hint ?? "Log in to its CLI yourself."}`);
+    else if (w.health.hint)
+      warn(
+        `${label}: installed${w.health.version ? ` (v${w.health.version})` : ""}. ${w.health.hint}`,
+      );
     else ok(`${label}: ${w.health.version ? `v${w.health.version}, ` : ""}ready.`);
   }
 
