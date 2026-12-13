@@ -29,7 +29,8 @@ const merge = (taskBranch: string) =>
   });
 const show = (rev: string) => repo.run("show", rev).toString();
 
-describe("mergeIntoIntegration", () => {
+// Real git and child processes: seconds each, more on a loaded machine.
+describe("mergeIntoIntegration", { timeout: 30_000 }, () => {
   it("creates the integration branch from HEAD and merges with both parents", async () => {
     branchWith("yardmaster/t_1", { "a.txt": "a\n" });
     const result = await merge("yardmaster/t_1");
@@ -90,7 +91,8 @@ describe("mergeIntoIntegration", () => {
   });
 });
 
-describe("checkIntegration", () => {
+// Real git and child processes: seconds each, more on a loaded machine.
+describe("checkIntegration", { timeout: 30_000 }, () => {
   const check = (commit: string, commands: string[]) =>
     checkIntegration({
       repoDir: repo.dir,
