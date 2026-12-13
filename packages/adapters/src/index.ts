@@ -8,6 +8,13 @@ export {
   type WorkerHealth,
 } from "./adapter.js";
 export {
+  type CliInvocation,
+  type QuickResult,
+  runCli,
+  runQuick,
+  workerEnv,
+} from "./cli-process.js";
+export {
   FakeAdapter,
   type FakeAdapterOptions,
   type FakeScript,
