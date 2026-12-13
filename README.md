@@ -7,7 +7,7 @@
 what works today.
 
 Yardmaster is a local-first, open-source orchestrator that lets **Claude Code act as the lead
-engineer** and delegate work to other AI coding CLIs (Gemini CLI, OpenCode, Codex, …):
+engineer** and delegate work to other AI coding CLIs (Antigravity CLI, OpenCode, Codex, …):
 
 - **Claude Code plans and reviews.** Other CLIs (and Claude Code's own subagents) do the work.
 - **Verification-gated.** A task is never "done" because a model said so. Its acceptance
@@ -33,12 +33,12 @@ engineer** and delegate work to other AI coding CLIs (Gemini CLI, OpenCode, Code
 | Task runner: one attempt end-to-end, verified against the fake adapter | ✅ |
 | Codex adapter (`codex exec`, writes confined to the worktree) | 🧪 (one real run through the adapter; not yet run by `yardmaster up`) |
 | OpenCode adapter: free models, confined to the worktree by a session-only permission config (no shell) | 🧪 (checked live with OpenCode 1.19.6; not yet run through `yardmaster up`) |
-| Antigravity CLI (`agy`) adapter, replacing the Gemini CLI | 📋 M2 #25 |
+| Antigravity adapter (`agy`, commands in agy's sandbox) | 🧪 (one real run through the adapter; not yet run by `yardmaster up`) |
 | Quota detection + fallback chain | ✅ (tested with the fake adapter only) |
 | Tier routing: tier + worker selection | ✅ |
 | Tier escalation after failures (retries per tier, ADR 0003) | ✅ (fake adapter only) |
 | Claude Code hand-off: Claude-routed tasks (delegated, escalated or fallen back) wait for a Claude Code subagent, then `submit_task` verifies them (ADR 0006) | 🧪 (tested end to end with a simulated subagent) |
-| MCP server: `list_workers`, `delegate_task`, `task_status`, `task_diff`, `accept_task` (merges into an integration branch), `submit_task`, `reject_task` | 🧪 (with `yardmaster up`; the fake, Codex and OpenCode workers have adapters so far) |
+| MCP server: `list_workers`, `delegate_task`, `task_status`, `task_diff`, `accept_task` (merges into an integration branch), `submit_task`, `reject_task` | 🧪 (with `yardmaster up`; the fake, Codex, OpenCode and Antigravity workers have adapters so far) |
 | Monitor daemon (`yardmaster up`): task queue, REST API, WebSocket event stream | 🧪 (end-to-end tested with the fake worker) |
 | Disk cap enforcement (worktree size sampled, task stopped as `cap_exceeded`) | 🧪 |
 | Claude Code hooks → monitor (HTTP hooks; identity fields only) | 🧪 (not yet checked against a live session; `yardmaster init` installs them with consent) |
@@ -50,8 +50,8 @@ engineer** and delegate work to other AI coding CLIs (Gemini CLI, OpenCode, Code
 | `yardmaster doctor` (repo, config, Docker, workers, monitor) | 🧪 |
 | `yardmaster init` (starter config; with consent: .gitignore, MCP registration, hooks) | 🧪 |
 
-Verified CLI versions per adapter: Codex CLI 0.177.4 and OpenCode 1.19.6 (2026-12-13). The full
-list, with the exact flags each adapter passes, is in
+Verified CLI versions per adapter: Codex CLI 0.177.4, OpenCode 1.19.6 and Antigravity CLI
+(`agy`) 1.5.30 (all 2026-12-13). The full list, with the exact flags each adapter passes, is in
 [packages/adapters/README.md](packages/adapters/README.md).
 
 To connect Claude Code to Yardmaster and see a worked example, read [docs/mcp-server.md](docs/mcp-server.md).
