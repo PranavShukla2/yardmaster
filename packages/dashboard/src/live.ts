@@ -21,6 +21,14 @@ export interface SocketLike {
   close(): void;
 }
 
+/** Receives the raw stream, for views that keep state of their own (e.g. one task's page). */
+export interface StreamListener {
+  /** The stream (re)connected. Events may have been missed meanwhile, so reload. */
+  opened(): void;
+  /** One message, as soon as it arrives (LiveBoard's own buffering doesn't apply). */
+  message(message: StreamMessage): void;
+}
+
 /** Injectable I/O for LiveBoard. */
 export interface LiveDeps {
   fetchTasks: () => Promise<Task[]>;
@@ -39,6 +47,7 @@ const MAX_BACKOFF_MS = 10_000;
 export class LiveBoard {
   #snapshot: LiveSnapshot = { tasks: {}, connection: "connecting", error: null };
   readonly #listeners = new Set<() => void>();
+  readonly #streamListeners = new Set<StreamListener>();
   #socket: SocketLike | undefined;
   #cancelRetry: (() => void) | undefined;
   #backoff = 500;
@@ -55,6 +64,12 @@ export class LiveBoard {
   subscribe = (listener: () => void): (() => void) => {
     this.#listeners.add(listener);
     return () => this.#listeners.delete(listener);
+  };
+
+  /** Shares this board's WebSocket with another view; returns the function that detaches it. */
+  listen = (listener: StreamListener): (() => void) => {
+    this.#streamListeners.add(listener);
+    return () => this.#streamListeners.delete(listener);
   };
 
   /** Opens the stream. */
@@ -77,6 +92,7 @@ export class LiveBoard {
       this.#backoff = 500;
       this.#pending = [];
       void this.#refresh();
+      for (const listener of this.#streamListeners) listener.opened();
     };
     socket.onmessage = (event) => {
       if (typeof event.data !== "string") return;
@@ -87,6 +103,7 @@ export class LiveBoard {
         // The monitor only sends JSON; anything else is dropped rather than crashing the board.
         return;
       }
+      for (const listener of this.#streamListeners) listener.message(message);
       if (this.#pending) {
         this.#pending.push(message);
         return;
