@@ -65,7 +65,7 @@ To connect Claude Code to Yardmaster and see a worked example, read [docs/mcp-se
   clearly labelled.
 - Every other provider is driven only through **its own official CLI**, logged in by you.
 
-Details and sources: `docs/compliance.md` (📋 planned).
+Details and sources, per provider: [docs/compliance.md](docs/compliance.md).
 
 ## Development
 
