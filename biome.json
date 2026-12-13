@@ -8,7 +8,7 @@
   },
   "files": {
     "ignoreUnknown": true,
-    "includes": ["**", "!**/dist", "!**/coverage", "!pnpm-lock.yaml", "!**/*.md"]
+    "includes": ["**", "!**/dist", "!**/coverage", "!pnpm-lock.yaml", "!**/*.md", "!**/.claude"]
   },
   "formatter": {
     "enabled": true,
