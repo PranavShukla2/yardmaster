@@ -12,8 +12,20 @@ export type YardmasterEvents = {
   "task.transitioned": { task: Task; from: TaskStatus };
   /** One line of worker or acceptance-command output, already redacted. */
   "task.log": { task_id: string; stream: "stdout" | "stderr" | "system"; line: string; at: string };
-  /** A resource sample for a running task, for live meters. Sizes are in MiB. */
-  "task.resources": { task_id: string; disk_mb: number; at: string };
+  /**
+   * A resource sample for a running task, for live meters. Sizes are in MiB. Each sampler
+   * fills what it measures: the disk watcher the worktree size, the container watcher memory
+   * and CPU of the task's container (when one is running).
+   */
+  "task.resources": {
+    task_id: string;
+    at: string;
+    disk_mb?: number;
+    mem_mb?: number;
+    mem_limit_mb?: number;
+    /** 100 = one full CPU core. */
+    cpu_percent?: number;
+  };
   /**
    * A Claude Code hook event (e.g. SubagentStart), reduced to who did what. Prompts, tool
    * inputs and responses are never kept.

@@ -10,6 +10,8 @@ export interface ExecOptions {
   onLine?: (stream: "stdout" | "stderr", line: string) => void;
   /** Extra environment variables on top of the minimal safe set. */
   env?: Record<string, string>;
+  /** The task this command belongs to, so its container can be found for resource meters. */
+  taskId?: string;
 }
 
 /** How a command ended. `exitCode` is null when it was killed. */
