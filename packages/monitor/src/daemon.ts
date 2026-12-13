@@ -23,6 +23,7 @@ import {
   WorktreeManager,
 } from "@yardmaster/runtime";
 import { createApp } from "./app.js";
+import { ContainerWatcher } from "./container-watcher.js";
 import { DiskWatcher } from "./disk-watcher.js";
 import { attachEventStream } from "./event-stream.js";
 import { IntegrationWatch } from "./integration-watch.js";
@@ -119,6 +120,8 @@ export async function startMonitor(options: MonitorOptions): Promise<RunningMoni
     bus,
   });
   const watcher = new DiskWatcher({ store, scheduler, bus });
+  // Memory/CPU meters only make sense when commands run in containers.
+  const containers = image ? new ContainerWatcher({ scheduler, bus, log }) : undefined;
   const logs = new TaskLogs();
   const stopKeepingLogs = logs.attach(bus);
   const integration = new IntegrationWatch({
@@ -177,12 +180,14 @@ export async function startMonitor(options: MonitorOptions): Promise<RunningMoni
   const stream = attachEventStream(app.server, bus, config);
   scheduler.start();
   watcher.start();
+  containers?.start();
 
   return {
     url,
     isolation: image ? "container" : "none",
     async close() {
       watcher.stop();
+      containers?.stop();
       stopKeepingLogs();
       await integration.stop();
       await scheduler.stop();
