@@ -1,6 +1,7 @@
 import type { Task } from "@yardmaster/core";
 import { type Column, columnsOf, isWaitingForClaude, type TaskMap } from "./board.js";
 import type { ConnectionState } from "./live.js";
+import { hrefOf } from "./route.js";
 
 const CONNECTION_LABEL: Record<ConnectionState, string> = {
   connecting: "Connecting…",
@@ -74,7 +75,9 @@ export function TaskCard({ task, showStatus }: { task: Task; showStatus: boolean
   const stats = task.diff_stats;
   return (
     <article className="card">
-      <h3>{task.title}</h3>
+      <h3>
+        <a href={hrefOf({ view: "task", id: task.id })}>{task.title}</a>
+      </h3>
       <p className="meta">
         <code>{task.id}</code> · {task.worker} ·{" "}
         <span className={`tier tier-${task.tier}`}>{task.tier}</span>
