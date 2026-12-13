@@ -26,4 +26,4 @@ export {
   SubmitError,
 } from "./scheduler.js";
 export { type LogLine, type TaskLogLimits, TaskLogs, type TaskLogView } from "./task-logs.js";
-export { DETECT_TIMEOUT_MS, type WorkerStatus, workerStatuses } from "./workers.js";
+export { DETECT_TIMEOUT_MS, QuotaWatch, type WorkerStatus, workerStatuses } from "./workers.js";

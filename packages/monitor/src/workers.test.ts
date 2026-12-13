@@ -1,7 +1,14 @@
 import { FakeAdapter, type WorkerAdapter } from "@yardmaster/adapters";
-import { parseConfig } from "@yardmaster/core";
+import {
+  EventBus,
+  parseConfig,
+  resolveNewTask,
+  type TaskStatus,
+  type YardmasterBus,
+  type YardmasterEvents,
+} from "@yardmaster/core";
 import { describe, expect, it } from "vitest";
-import { workerStatuses } from "./workers.js";
+import { QuotaWatch, workerStatuses } from "./workers.js";
 
 const config = parseConfig({
   version: 1,
@@ -20,6 +27,7 @@ describe("workerStatuses", () => {
         id: "fake",
         enabled: true,
         tiers: ["fast", "standard"],
+        out_of_quota_since: null,
         kind: "cli",
         model: null,
         health: expect.objectContaining({ installed: true }),
@@ -28,6 +36,7 @@ describe("workerStatuses", () => {
         id: "claude-opus",
         enabled: true,
         tiers: ["deep"],
+        out_of_quota_since: null,
         kind: "claude",
         model: "opus",
         health: null,
@@ -36,6 +45,7 @@ describe("workerStatuses", () => {
         id: "gemini",
         enabled: false,
         tiers: ["standard"],
+        out_of_quota_since: null,
         kind: "cli",
         model: null,
         health: expect.objectContaining({
@@ -76,8 +86,42 @@ describe("workerStatuses", () => {
           ),
         ],
       ]),
-      20,
+      { timeoutMs: 20 },
     );
     expect(hung?.health?.hint).toMatch(/no answer within 20 ms/);
+  });
+});
+
+describe("QuotaWatch", () => {
+  const transitioned = (bus: YardmasterBus, from: TaskStatus, to: TaskStatus, worker: string) =>
+    bus.emit("task.transitioned", {
+      from,
+      task: { ...newTask(), worker, status: to, updated_at: `at ${from}→${to}` },
+    });
+  const newTask = () =>
+    resolveNewTask({ title: "t", spec: "s", acceptance_commands: ["true"], labels: [] }, config, {
+      id: "t1",
+      now: "2026-12-13T10:00:00.000Z",
+    });
+
+  it("marks a worker out of quota until its next finished run", async () => {
+    const bus: YardmasterBus = new EventBus<YardmasterEvents>();
+    const quota = new QuotaWatch();
+    const detach = quota.attach(bus);
+    transitioned(bus, "running", "quota_exhausted", "fake");
+    transitioned(bus, "quota_exhausted", "queued", "claude-opus");
+    expect(quota.since("fake")).toBe("at running→quota_exhausted");
+    expect(quota.since("claude-opus")).toBeNull();
+
+    const [fake] = await workerStatuses(config, new Map([["fake", new FakeAdapter()]]), {
+      outOfQuotaSince: quota.since,
+    });
+    expect(fake?.out_of_quota_since).toBe("at running→quota_exhausted");
+
+    transitioned(bus, "running", "verifying", "fake");
+    expect(quota.since("fake")).toBeNull();
+    detach();
+    transitioned(bus, "running", "quota_exhausted", "fake");
+    expect(quota.since("fake")).toBeNull();
   });
 });
