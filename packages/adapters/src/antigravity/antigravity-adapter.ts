@@ -1,3 +1,5 @@
+import { mkdir, rm, rmdir, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import {
   classifyByPatterns,
   type FailureKind,
@@ -16,6 +18,9 @@ import { AgyStreamReader } from "./stream.js";
  * A command that would need to leave the sandbox asks, and headless mode denies what it can't ask.
  */
 export const AGY_SESSION_SETTINGS = { toolPermission: "proceed-in-sandbox" } as const;
+
+/** The per-run TMPDIR, relative to the worktree. It ignores itself, so it is never committed. */
+export const TASK_TMP_DIR = ".yardmaster/tmp";
 
 /** Extra time agy gets past its own `--print-timeout` to report a result before it's killed. */
 const KILL_GRACE_S = 30;
@@ -73,33 +78,45 @@ export class AntigravityAdapter implements WorkerAdapter {
   async *run(task: TaskRun, signal: AbortSignal): AsyncIterable<WorkerEvent> {
     const [command, ...prefix] = this.#command;
     const reader = new AgyStreamReader();
-    for await (const event of runCli(
-      {
-        command,
-        args: [...prefix, ...antigravityArgs(task, this.#model)],
-        cwd: task.cwd,
-        stdin: promptMessage(task.prompt),
-        // workerEnv drops GEMINI_API_KEY and friends, so agy can only use the user's sign-in.
-        env: workerEnv(),
-        timeoutMs: (task.timeoutS + KILL_GRACE_S) * 1000,
-      },
-      signal,
-    )) {
-      if (event.type === "log" && event.stream === "stdout") {
-        for (const line of reader.read(event.line)) yield { type: "log", stream: "stdout", line };
-        continue;
+    // Commands get their own TMPDIR inside the worktree, so temp files count toward the disk cap
+    // and never land in a folder other tasks share. agy adds $TMPDIR to its sandbox's writable
+    // paths.
+    const tmp = join(task.cwd, TASK_TMP_DIR);
+    await mkdir(tmp, { recursive: true });
+    await writeFile(join(tmp, ".gitignore"), "*\n");
+    try {
+      for await (const event of runCli(
+        {
+          command,
+          args: [...prefix, ...antigravityArgs(task, this.#model)],
+          cwd: task.cwd,
+          stdin: promptMessage(task.prompt),
+          // workerEnv drops GEMINI_API_KEY and friends, so agy can only use the user's sign-in.
+          env: workerEnv({ TMPDIR: tmp }),
+          timeoutMs: (task.timeoutS + KILL_GRACE_S) * 1000,
+        },
+        signal,
+      )) {
+        if (event.type === "log" && event.stream === "stdout") {
+          for (const line of reader.read(event.line)) yield { type: "log", stream: "stdout", line };
+          continue;
+        }
+        if (event.type === "exit" && event.code === 0 && reader.status !== "SUCCESS") {
+          // agy exits 0 for ERROR, CANCELED and missing results too; that is not a success.
+          yield {
+            type: "log",
+            stream: "stderr",
+            line: `agy exited 0 without a SUCCESS result (status: ${reader.status ?? "none"}).`,
+          };
+          yield { type: "exit", code: 1, signal: null };
+          return;
+        }
+        yield event;
       }
-      if (event.type === "exit" && event.code === 0 && reader.status !== "SUCCESS") {
-        // agy exits 0 for ERROR, CANCELED and missing results too; that is not a success.
-        yield {
-          type: "log",
-          stream: "stderr",
-          line: `agy exited 0 without a SUCCESS result (status: ${reader.status ?? "none"}).`,
-        };
-        yield { type: "exit", code: 1, signal: null };
-        return;
-      }
-      yield event;
+    } finally {
+      await rm(tmp, { recursive: true, force: true });
+      // Leaves .yardmaster/ alone unless it's now empty: it may hold the repo's own files.
+      await rmdir(dirname(tmp)).catch(() => undefined);
     }
   }
 
