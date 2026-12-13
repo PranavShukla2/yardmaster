@@ -35,7 +35,7 @@ export function App() {
       resources={board.resources[taskId]}
     />
   ) : (
-    <TaskBoard {...board} />
+    <TaskBoard {...board} onRecheckWorkers={live.recheckWorkers} />
   );
 }
 

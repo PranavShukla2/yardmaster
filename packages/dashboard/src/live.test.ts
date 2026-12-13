@@ -1,9 +1,24 @@
 import type { Task } from "@yardmaster/core";
+import type { WorkerStatus } from "@yardmaster/monitor";
 import { describe, expect, it } from "vitest";
 import { LiveBoard, type SocketLike } from "./live.js";
 import { makeTask } from "./test-fixtures.js";
+import type { WorkersAnswer } from "./workers.js";
 
-function harness(lists: Array<Task[] | Error>) {
+const worker = (id: string): WorkerStatus => ({
+  id,
+  enabled: true,
+  tiers: ["standard"],
+  out_of_quota_since: null,
+  kind: "cli",
+  model: null,
+  health: { installed: true, version: null, authenticated: "unknown" },
+});
+
+function harness(
+  lists: Array<Task[] | Error>,
+  fetchWorkers = async (): Promise<WorkersAnswer> => ({ workers: [], isolation: "none" }),
+) {
   const sockets: SocketLike[] = [];
   const timers: Array<{ fn: () => void; ms: number }> = [];
   let fetches = 0;
@@ -13,6 +28,7 @@ function harness(lists: Array<Task[] | Error>) {
       if (next instanceof Error) throw next;
       return next ?? [];
     },
+    fetchWorkers,
     openSocket: () => {
       const socket: SocketLike = {
         onopen: null,
@@ -48,7 +64,37 @@ describe("LiveBoard", () => {
     send(sockets[0], { type: "task.created", payload: { task: makeTask("b") } });
     expect(Object.keys(board.getSnapshot().tasks)).toEqual(["a", "b"]);
     sockets[0]?.onmessage?.({ data: "not json" });
-    expect(seen).toEqual(["live", "live"]);
+    // The worker check also notifies (checking, then its answer), but junk never does.
+    expect(seen.slice(-2)).toEqual(["live", "live"]);
+    expect(seen).toHaveLength(4);
+  });
+
+  it("checks workers on connect and on request, and follows their quota on the stream", async () => {
+    const answers: Array<WorkersAnswer | Error> = [
+      { workers: [worker("codex")], isolation: "none" },
+      new Error("the monitor answered 500"),
+    ];
+    const { board, sockets } = harness([[]], async () => {
+      const next = answers.shift();
+      if (!next || next instanceof Error) throw next;
+      return next;
+    });
+    board.start();
+    sockets[0]?.onopen?.();
+    expect(board.getSnapshot().workers.checking).toBe(true);
+    board.recheckWorkers(); // already checking: not repeated
+    await flush();
+    expect(board.getSnapshot().workers).toMatchObject({ isolation: "none", checking: false });
+    const exhausted = makeTask("t", { worker: "codex", status: "quota_exhausted" });
+    send(sockets[0], { type: "task.transitioned", payload: { task: exhausted, from: "running" } });
+    expect(board.getSnapshot().workers.list?.[0]?.out_of_quota_since).toBe(exhausted.updated_at);
+    board.recheckWorkers();
+    await flush();
+    expect(board.getSnapshot().workers).toMatchObject({
+      error: "Couldn't check workers: the monitor answered 500",
+      checking: false,
+    });
+    expect(board.getSnapshot().workers.list).toHaveLength(1);
   });
 
   it("keeps events that stream in while the task list is loading", async () => {
