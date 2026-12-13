@@ -153,6 +153,36 @@ body {
   color: var(--muted);
 }
 
+.workers {
+  margin-top: 16px;
+}
+
+.workers-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.worker-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.worker-list li {
+  border-top: 1px solid var(--border);
+  padding: 6px 0;
+}
+
+.worker-list p {
+  margin: 2px 0;
+}
+
+.quota {
+  color: var(--bad);
+  font-weight: 600;
+}
+
 .badges {
   display: flex;
   flex-wrap: wrap;

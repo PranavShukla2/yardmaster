@@ -4,6 +4,7 @@ import { fromList } from "./board.js";
 import type { ResourceMap } from "./resources.js";
 import { TaskBoard } from "./TaskBoard.js";
 import { makeTask } from "./test-fixtures.js";
+import { NO_WORKERS } from "./workers.js";
 
 const render = (
   tasks = fromList([]),
@@ -12,7 +13,13 @@ const render = (
   resources: ResourceMap = {},
 ) =>
   renderToStaticMarkup(
-    <TaskBoard tasks={tasks} resources={resources} connection={connection} error={error} />,
+    <TaskBoard
+      tasks={tasks}
+      resources={resources}
+      workers={NO_WORKERS}
+      connection={connection}
+      error={error}
+    />,
   );
 
 describe("TaskBoard", () => {
@@ -24,6 +31,7 @@ describe("TaskBoard", () => {
     expect(html).toContain('Queued <span class="count">1</span>');
     expect(html).toContain("Nothing here.");
     expect(html).toContain('<h3><a href="#/tasks/a">Task a</a></h3>');
+    expect(html).toContain('<h2 id="workers-heading">Workers</h2>');
   });
 
   it("flags tasks waiting for Claude Code, retries, escalation and diff size", () => {

@@ -1,7 +1,14 @@
 import type { Task } from "@yardmaster/core";
-import type { StreamMessage } from "@yardmaster/monitor";
+import type { StreamMessage, WorkerStatus } from "@yardmaster/monitor";
 import { applyMessage, fromList, type TaskMap } from "./board.js";
 import { applyResources, pruneResources, type ResourceMap } from "./resources.js";
+import {
+  applyQuota,
+  type Isolation,
+  NO_WORKERS,
+  type WorkerPanelState,
+  type WorkersAnswer,
+} from "./workers.js";
 
 /** What the board shows about its link to the monitor. */
 export type ConnectionState = "connecting" | "live" | "reconnecting";
@@ -11,6 +18,8 @@ export interface LiveSnapshot {
   tasks: TaskMap;
   /** The latest resource sample of each running task. */
   resources: ResourceMap;
+  /** Worker health, checked on every (re)connect and on request. */
+  workers: WorkerPanelState;
   connection: ConnectionState;
   /** The last error worth showing, e.g. "the monitor isn't running". */
   error: string | null;
@@ -35,6 +44,8 @@ export interface StreamListener {
 /** Injectable I/O for LiveBoard. */
 export interface LiveDeps {
   fetchTasks: () => Promise<Task[]>;
+  /** Runs every worker's health check (slow: each CLI is asked), plus the isolation mode. */
+  fetchWorkers: () => Promise<WorkersAnswer>;
   openSocket: () => SocketLike;
   /** Schedules a reconnect; returns a cancel function. */
   setTimer?: (fn: () => void, ms: number) => () => void;
@@ -48,7 +59,13 @@ const MAX_BACKOFF_MS = 10_000;
  * backoff when the monitor restarts or isn't running yet.
  */
 export class LiveBoard {
-  #snapshot: LiveSnapshot = { tasks: {}, resources: {}, connection: "connecting", error: null };
+  #snapshot: LiveSnapshot = {
+    tasks: {},
+    resources: {},
+    workers: NO_WORKERS,
+    connection: "connecting",
+    error: null,
+  };
   readonly #listeners = new Set<() => void>();
   readonly #streamListeners = new Set<StreamListener>();
   #socket: SocketLike | undefined;
@@ -75,6 +92,9 @@ export class LiveBoard {
     return () => this.#streamListeners.delete(listener);
   };
 
+  /** Checks the workers again (the panel's button); a check already running is not repeated. */
+  recheckWorkers = (): void => void this.#checkWorkers();
+
   /** Opens the stream. */
   start(): void {
     this.#stopped = false;
@@ -95,6 +115,7 @@ export class LiveBoard {
       this.#backoff = 500;
       this.#pending = [];
       void this.#refresh();
+      void this.#checkWorkers();
       for (const listener of this.#streamListeners) listener.opened();
     };
     socket.onmessage = (event) => {
@@ -107,6 +128,10 @@ export class LiveBoard {
         return;
       }
       for (const listener of this.#streamListeners) listener.message(message);
+      // Quota state doesn't depend on the task list, so it never waits for a reload.
+      const list = applyQuota(this.#snapshot.workers.list, message);
+      if (list !== this.#snapshot.workers.list)
+        this.#set({ workers: { ...this.#snapshot.workers, list } });
       if (this.#pending) {
         this.#pending.push(message);
         return;
@@ -152,6 +177,18 @@ export class LiveBoard {
     );
   }
 
+  async #checkWorkers(): Promise<void> {
+    if (this.#snapshot.workers.checking) return;
+    this.#set({ workers: { ...this.#snapshot.workers, checking: true } });
+    try {
+      const { workers, isolation } = await this.deps.fetchWorkers();
+      this.#set({ workers: { list: workers, isolation, checking: false, error: null } });
+    } catch (cause) {
+      const error = `Couldn't check workers: ${cause instanceof Error ? cause.message : String(cause)}`;
+      this.#set({ workers: { ...this.#snapshot.workers, checking: false, error } });
+    }
+  }
+
   #set(patch: Partial<LiveSnapshot>): void {
     this.#snapshot = { ...this.#snapshot, ...patch };
     for (const listener of this.#listeners) listener();
@@ -160,11 +197,19 @@ export class LiveBoard {
 
 /** The browser wiring: same-origin REST and WebSocket, as served by the monitor or Vite's proxy. */
 export function browserDeps(): LiveDeps {
+  const get = async <T>(path: string): Promise<T> => {
+    const response = await fetch(path);
+    if (!response.ok) throw new Error(`the monitor answered ${response.status}`);
+    return (await response.json()) as T;
+  };
   return {
-    fetchTasks: async () => {
-      const response = await fetch("/api/tasks");
-      if (!response.ok) throw new Error(`the monitor answered ${response.status}`);
-      return (await response.json()) as Task[];
+    fetchTasks: () => get<Task[]>("/api/tasks"),
+    fetchWorkers: async () => {
+      const [workers, health] = await Promise.all([
+        get<WorkerStatus[]>("/api/workers"),
+        get<{ isolation: Isolation }>("/api/health"),
+      ]);
+      return { workers, isolation: health.isolation };
     },
     openSocket: () => {
       const ws = new WebSocket(

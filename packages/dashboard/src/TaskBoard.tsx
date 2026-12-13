@@ -4,6 +4,8 @@ import type { ConnectionState } from "./live.js";
 import { ResourceMeters } from "./ResourceMeters.js";
 import { isSampled, type ResourceMap, type ResourceSample } from "./resources.js";
 import { hrefOf } from "./route.js";
+import { WorkerPanel } from "./WorkerPanel.js";
+import type { WorkerPanelState } from "./workers.js";
 
 const CONNECTION_LABEL: Record<ConnectionState, string> = {
   connecting: "Connecting…",
@@ -11,12 +13,14 @@ const CONNECTION_LABEL: Record<ConnectionState, string> = {
   reconnecting: "Monitor unreachable, retrying…",
 };
 
-/** The whole board: a header with the connection state, then one column per COLUMNS entry. */
+/** The whole board: the connection state, one column per COLUMNS entry, then the workers. */
 export function TaskBoard(props: {
   tasks: TaskMap;
   resources: ResourceMap;
+  workers: WorkerPanelState;
   connection: ConnectionState;
   error: string | null;
+  onRecheckWorkers?: () => void;
 }) {
   const columns = columnsOf(props.tasks);
   return (
@@ -40,6 +44,7 @@ export function TaskBoard(props: {
           <BoardColumn key={column.id} column={column} tasks={tasks} resources={props.resources} />
         ))}
       </main>
+      <WorkerPanel state={props.workers} onRecheck={props.onRecheckWorkers} />
     </div>
   );
 }
