@@ -69,10 +69,13 @@ The state machine (ADR 0002) is a lookup table, and illegal transitions throw:
 - **Other providers.** Each runs only through its official CLI, logged in by the user.
   Adapters don't read credential files and don't pass provider API keys to the CLI, so work
   always uses the user's account login and is never billed per token by surprise. Each
-  provider's terms will be in `docs/compliance.md` (#89).
-- **Workers.** A worker may write only inside its worktree. Where Docker is available, a
-  container enforces this. Otherwise the CLI's own sandbox or permission settings do, and
-  the dashboard shows "container isolation: unavailable".
+  provider's terms, and how Yardmaster stays within them, are in
+  [compliance.md](compliance.md).
+- **Workers.** A worker may write only inside its worktree. Worker CLIs run on the host,
+  because their logins can't safely enter a container (ADR 0007). Each CLI's own sandbox or
+  permission config enforces the limit, and the dashboard shows "container isolation:
+  unavailable". Acceptance commands, which run the worker's code, use Docker when
+  `isolation.image` is set.
 - **The monitor's API.** It listens on `127.0.0.1` only and accepts requests only from a
   loopback Host and Origin, which blocks other websites. The dashboard is served with a
   strict Content-Security-Policy.
@@ -87,3 +90,4 @@ The state machine (ADR 0002) is a lookup table, and illegal transitions throw:
 | [0004](adr/0004-tasks-run-in-the-monitor.md) | Tasks run in the monitor; the MCP server is a thin client |
 | [0005](adr/0005-claude-code-http-hooks.md) | Claude Code HTTP hooks |
 | [0006](adr/0006-claude-code-hand-off.md) | The Claude Code hand-off |
+| [0007](adr/0007-worker-clis-run-on-the-host.md) | Worker CLIs run on the host, confined by their own sandboxes |
