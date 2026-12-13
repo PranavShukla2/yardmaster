@@ -290,3 +290,67 @@ a {
   padding: 2px 12px;
   cursor: pointer;
 }
+
+.diff-file {
+  margin-top: 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.diff-file h3 {
+  margin: 0;
+  padding: 6px 10px;
+  font-size: 0.85rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.diff-note {
+  margin: 0;
+  padding: 4px 10px;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.diff-scroll {
+  overflow-x: auto;
+}
+
+.diff {
+  border-collapse: collapse;
+  width: 100%;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.8rem;
+}
+
+.diff td {
+  padding: 0 8px;
+  vertical-align: top;
+}
+
+.diff .ln {
+  width: 1%;
+  color: var(--muted);
+  text-align: right;
+  user-select: none;
+}
+
+.diff .code {
+  white-space: pre;
+}
+
+.diff-hunk td {
+  color: var(--muted);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+.diff-add {
+  background: color-mix(in srgb, var(--good) 14%, transparent);
+}
+
+.diff-del {
+  background: color-mix(in srgb, var(--bad) 14%, transparent);
+}
+
+.diff-meta td {
+  color: var(--muted);
+}

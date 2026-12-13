@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { DetailSnapshot } from "./detail.js";
+import { parseDiff } from "./diff.js";
 import { TaskPage } from "./TaskPage.js";
 import { makeTask, snapshotOf } from "./test-fixtures.js";
 
@@ -68,5 +69,21 @@ describe("TaskPage", () => {
     expect(missing).toContain("<h1>No such task</h1>");
     const failed = renderPage(snapshotOf(null, { error: "Couldn't load task t1: boom" }));
     expect(failed).toContain('role="alert">Couldn&#x27;t load task t1: boom</p>');
+  });
+
+  it("escapes task text, log lines and diff lines instead of injecting them", () => {
+    const evil = '<img src=x onerror="alert(1)">';
+    const html = renderPage(
+      snapshotOf(
+        { task: makeTask("t1", { title: evil, spec: evil, branch: "ym/t1" }) },
+        {
+          logs: [{ stream: "stdout", line: evil, at: "2026-12-13T10:00:00.000Z" }],
+          diff: parseDiff(`diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -0,0 +1 @@\n+${evil}\n`),
+          noDiff: null,
+        },
+      ),
+    );
+    expect(html).not.toContain("<img");
+    expect(html.match(/&lt;img src=x onerror=&quot;alert\(1\)&quot;&gt;/g)).toHaveLength(4);
   });
 });
