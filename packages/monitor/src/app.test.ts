@@ -44,6 +44,7 @@ const workersConfig = parseConfig({
 const tick = vi.fn();
 const logs = new TaskLogs();
 let accept: AppDeps["accept"];
+let discard: AppDeps["discard"];
 let submit: (id: string) => void;
 
 function makeApp(config: Config = workersConfig): FastifyInstance {
@@ -57,6 +58,7 @@ function makeApp(config: Config = workersConfig): FastifyInstance {
     },
     requeueOrFail: (id) => store.transition(id, "queued"),
     diff: async (id) => `diff --git a/x b/x\n+change for ${id}\n`,
+    discard: (id, paths) => (discard ? discard(id, paths) : Promise.resolve(null)),
     logs,
     accept: async (task) => accept(task),
     workers: async () => [
@@ -77,6 +79,7 @@ function makeApp(config: Config = workersConfig): FastifyInstance {
 beforeEach(() => {
   store = new TaskStore(openDatabase(":memory:"));
   tick.mockClear();
+  discard = undefined;
   submit = (id) => {
     store.transition(id, "verifying");
   };
@@ -326,6 +329,40 @@ describe("monitor API: writes", () => {
     expect(busy.statusCode).toBe(409);
     expect(busy.json().error).toMatch(/checked out/);
     expect(store.require("b").status).toBe("needs_review");
+  });
+
+  it("discards the named paths before re-queueing, and tells the worker", async () => {
+    review("a");
+    const seen: string[][] = [];
+    discard = async (_id, paths) => {
+      seen.push([...paths]);
+      return "abc";
+    };
+    const res = await post("/api/tasks/a/reject", {
+      message: "Remove the stray files.",
+      discard: ["./.noop", ".noop.tmp"],
+    });
+    expect(res.json()).toMatchObject({ status: "queued" });
+    expect(seen).toEqual([[".noop", ".noop.tmp"]]);
+    expect(store.require("a").feedback[0]?.message).toBe(
+      "Remove the stray files.\n\nThe reviewer discarded these paths, so they are back as they were before this task: .noop, .noop.tmp. Don't create them again.",
+    );
+  });
+
+  it("keeps the task in review when discarding fails, and refuses unsafe paths", async () => {
+    review("a");
+    discard = async () => {
+      throw new Error("git said no");
+    };
+    const failed = await post("/api/tasks/a/reject", { message: "x", discard: ["a.txt"] });
+    expect(failed.statusCode).toBe(409);
+    expect(failed.json().error).toMatch(/Couldn't discard a.txt in task a: git said no/);
+    expect(store.require("a").status).toBe("needs_review");
+    for (const path of ["../outside", "/etc/hosts", ".git/config"]) {
+      const bad = await post("/api/tasks/a/reject", { message: "x", discard: [path] });
+      expect(bad.statusCode).toBe(400);
+    }
+    expect(store.require("a").status).toBe("needs_review");
   });
 
   it("only rejects tasks waiting for review, and requires a message", async () => {

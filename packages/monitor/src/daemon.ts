@@ -152,6 +152,7 @@ export async function startMonitor(options: MonitorOptions): Promise<RunningMoni
     logs,
     requeueOrFail: (id) => runner.requeueOrFail(id),
     diff: (id) => worktrees.diff(id),
+    discard: (id, paths) => worktrees.discard(id, paths),
     workers: () => workerStatuses(config, adapters, { outOfQuotaSince: quota.since }),
     integration: () => integration.state,
     // src/daemon.ts and dist/daemon.js both sit two levels below packages/.

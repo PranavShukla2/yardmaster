@@ -5,6 +5,7 @@ import {
   IllegalTransitionError,
   NewTaskInputSchema,
   NoWorkerError,
+  RepoPathSchema,
   resolveNewTask,
   TASK_STATUSES,
   type Task,
@@ -34,6 +35,11 @@ export interface AppDeps {
   scheduler: { tick(): void; cancel(taskId: string): Promise<Task>; submit(taskId: string): void };
   /** TaskRunner.requeueOrFail: retry, escalate or fail after a rejection. */
   requeueOrFail: (taskId: string) => Task;
+  /**
+   * WorktreeManager.discard: puts paths in the task's worktree back as they were before the task
+   * and commits that. Unset: a reject that names paths to discard is refused.
+   */
+  discard?: (taskId: string, paths: readonly string[]) => Promise<string | null>;
   /** The task branch's redacted diff against its base. */
   diff: (taskId: string) => Promise<string>;
   /**
@@ -64,6 +70,8 @@ const TaskListQuery = z.strictObject({
 const TaskParams = z.strictObject({ id: z.string().min(1) });
 const RejectBody = z.strictObject({
   message: z.string().trim().min(1, { error: "say what needs to change; the worker sees this" }),
+  /** Paths to put back as they were before the task, for strays the worker can't delete (#120). */
+  discard: z.array(RepoPathSchema).max(100).optional(),
 });
 
 /**
@@ -155,14 +163,29 @@ export function createApp(deps: AppDeps): FastifyInstance {
 
   app.post("/api/tasks/:id/reject", async (request, reply) => {
     const { id } = TaskParams.parse(request.params);
-    const { message } = RejectBody.parse(request.body);
+    const { message, discard = [] } = RejectBody.parse(request.body);
     const task = deps.store.require(id);
     if (task.status !== "needs_review") {
       return reply.code(409).send({
         error: `Task ${id} is "${task.status}"; only a task waiting for review can be rejected.`,
       });
     }
-    deps.store.transition(id, "rejected", { feedback: { source: "reviewer", message } });
+    let feedback = message;
+    if (discard.length > 0) {
+      if (!deps.discard) {
+        return reply.code(501).send({ error: "This monitor can't discard paths." });
+      }
+      try {
+        await deps.discard(id, discard);
+      } catch (error) {
+        // Nothing moved yet, so the task stays in review and the reviewer can try again.
+        return reply.code(409).send({
+          error: `Couldn't discard ${discard.join(", ")} in task ${id}: ${error instanceof Error ? error.message : String(error)}. The task is still waiting for review.`,
+        });
+      }
+      feedback += `\n\nThe reviewer discarded these paths, so they are back as they were before this task: ${discard.join(", ")}. Don't create them again.`;
+    }
+    deps.store.transition(id, "rejected", { feedback: { source: "reviewer", message: feedback } });
     const next = deps.requeueOrFail(id);
     deps.scheduler.tick();
     return next;
