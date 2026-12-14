@@ -6,6 +6,7 @@ import { type MonitorOptions, type RunningMonitor, startMonitor } from "@yardmas
 import { adaptersFor } from "./adapters.js";
 import { type DoctorDeps, runDoctor } from "./doctor.js";
 import { runInit } from "./init.js";
+import { monitorUrl, runStatus, type StatusDeps } from "./status.js";
 
 /** Where output goes, and how `up` starts and waits. All injectable for tests. */
 export interface CliIo {
@@ -19,6 +20,8 @@ export interface CliIo {
   confirm?: (question: string) => Promise<boolean>;
   /** Overrides doctor's Docker and monitor probes. */
   doctor?: Partial<DoctorDeps>;
+  /** Overrides how status reaches the monitor and tells the time. */
+  status?: Partial<StatusDeps>;
 }
 
 const HELP = `Usage: yardmaster <command> [options]
@@ -31,6 +34,8 @@ Commands:
              --concurrency <n>    attempts at once (default 2)
   doctor   Check the config, the repo, Docker, each worker CLI and the monitor
              --config <path>  --repo <dir>
+  status   List the running monitor's tasks by status, and the integration branch's state
+             --config <path>  --json (print the monitor's JSON)
   init     Write a starter config; with your consent, gitignore .yardmaster/, register the
            MCP server with Claude Code and add the dashboard's Claude Code hooks
              --repo <dir>  --yes (accept every step)
@@ -47,8 +52,7 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
     case "init":
       return init(rest, io);
     case "status":
-      io.err(`yardmaster ${command} isn't available yet; it's planned for M6. See the README.`);
-      return 2;
+      return status(rest, io);
     case undefined:
     case "help":
     case "--help":
@@ -86,16 +90,8 @@ async function up(argv: string[], io: CliIo): Promise<number> {
   const repoDir = resolve(io.cwd, values.repo ?? ".");
   const configPath = resolve(io.cwd, values.config ?? "yardmaster.config.json");
 
-  let config: Config;
-  try {
-    config = await loadConfig(configPath);
-  } catch (error) {
-    if (error instanceof ConfigError) {
-      io.err(error.message);
-      return 1;
-    }
-    throw error;
-  }
+  const config = await readConfig(configPath, io);
+  if (!config) return 1;
 
   let monitor: RunningMonitor;
   try {
@@ -141,6 +137,27 @@ async function doctor(argv: string[], io: CliIo): Promise<number> {
   );
 }
 
+async function status(argv: string[], io: CliIo): Promise<number> {
+  let values: { config?: string; json?: boolean };
+  try {
+    ({ values } = parseArgs({
+      args: argv,
+      options: { config: { type: "string" }, json: { type: "boolean" } },
+      strict: true,
+    }));
+  } catch (error) {
+    io.err(`${(error as Error).message}\n\n${HELP}`);
+    return 2;
+  }
+  const config = await readConfig(resolve(io.cwd, values.config ?? "yardmaster.config.json"), io);
+  if (!config) return 1;
+  return runStatus(
+    { url: monitorUrl(config.monitor.host, config.monitor.port), json: values.json ?? false },
+    io,
+    io.status,
+  );
+}
+
 async function init(argv: string[], io: CliIo): Promise<number> {
   let values: { repo?: string; yes?: boolean };
   try {
@@ -159,6 +176,17 @@ async function init(argv: string[], io: CliIo): Promise<number> {
     out: io.out,
     confirm: values.yes ? async () => true : ask,
   });
+}
+
+/** Loads the config, or prints why it can't be used (with a next step) and returns undefined. */
+async function readConfig(path: string, io: CliIo): Promise<Config | undefined> {
+  try {
+    return await loadConfig(path);
+  } catch (error) {
+    if (!(error instanceof ConfigError)) throw error;
+    io.err(error.message);
+    return undefined;
+  }
 }
 
 /** A y/N prompt. With no terminal attached, it answers no, so scripts never change settings. */
