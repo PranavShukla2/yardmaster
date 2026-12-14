@@ -88,6 +88,15 @@ Open the dashboard at <http://127.0.0.1:4317/>.
 
 The full walkthrough is in [docs/mcp-server.md](docs/mcp-server.md).
 
+To check on tasks from a terminal, without the dashboard:
+
+```sh
+node /path/to/yardmaster/packages/cli/dist/main.js status          # every task, by status
+node /path/to/yardmaster/packages/cli/dist/main.js status <task-id> # feedback and latest output
+```
+
+Add `--json` for the monitor's raw answer.
+
 ## Feature status
 
 ✅ working · 🧪 experimental · 📋 planned
@@ -112,7 +121,7 @@ The full walkthrough is in [docs/mcp-server.md](docs/mcp-server.md).
 | Claude Code hooks → monitor (HTTP hooks; identity fields only) | 🧪 (not yet checked against a live session) |
 | Integration re-check: acceptance re-run on the integration branch after each accept | 🧪 |
 | Web dashboard: live board, task page (output, diff, history, feedback), resource meters, worker panel | 🧪 (checked in headless Chrome against real tasks) |
-| `yardmaster up`, `doctor`, `init` | 🧪 (run from source; `init --yes` not yet tried on a real Claude Code setup) |
+| `yardmaster up`, `doctor`, `init`, `status` | 🧪 (run from source; `init --yes` not yet tried on a real Claude Code setup; `status` tried against a monitor running the fake worker only) |
 | npm package / one-line install | 📋 |
 | Optional API-key mode (`ANTHROPIC_API_KEY`, billed per token, off by default) | 📋 |
 
