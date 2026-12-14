@@ -30,8 +30,7 @@ describe("yardmaster CLI", () => {
     expect(out.join("\n")).toMatch(/Usage: yardmaster <command>/);
     expect(await runCli(["frobnicate"], io())).toBe(2);
     expect(err.at(-1)).toMatch(/Unknown command "frobnicate"/);
-    expect(await runCli(["status"], io())).toBe(2);
-    expect(err.at(-1)).toMatch(/isn't available yet/);
+    expect(await runCli(["status", "--bogus"], io())).toBe(2);
     expect(await runCli(["init", "--bogus"], io())).toBe(2);
     expect(await runCli(["doctor", "--bogus"], io())).toBe(2);
   });
@@ -71,6 +70,23 @@ describe("yardmaster CLI", () => {
     expect(out[0]).toBe("Yardmaster monitor listening on http://127.0.0.1:4317 (Ctrl-C to stop).");
     expect(out[1]).toBe("Dashboard: http://127.0.0.1:4317/");
     expect(close).toHaveBeenCalledOnce();
+  });
+
+  it("status asks the monitor in the config, and needs a config", async () => {
+    expect(await runCli(["status"], io())).toBe(1);
+    expect(err.at(-1)).toMatch(/yardmaster init/);
+    writeConfig({ version: 1, monitor: { port: 4400 } });
+    const asked: string[] = [];
+    const fetch = (async (input: string) => {
+      asked.push(input);
+      return Response.json(input.endsWith("/api/tasks") ? [] : { status: "unknown", branch: "b" });
+    }) as typeof globalThis.fetch;
+    expect(await runCli(["status"], io({ status: { fetch } }))).toBe(0);
+    expect(asked.sort()).toEqual([
+      "http://127.0.0.1:4400/api/integration",
+      "http://127.0.0.1:4400/api/tasks",
+    ]);
+    expect(out[0]).toBe("No tasks yet. Delegate one from Claude Code with delegate_task.");
   });
 
   it("up reports config, option and startup errors with a next step", async () => {
