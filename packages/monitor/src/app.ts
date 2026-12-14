@@ -203,7 +203,7 @@ export function createApp(deps: AppDeps): FastifyInstance {
     const result = await deps.accept(task);
     if (!result.merged) {
       return reply.code(409).send({
-        error: `Task ${id} conflicts with "${branch}" in: ${result.conflicts.join(", ")}. Nothing was merged. Reject it with feedback to rebuild on top of "${branch}", or merge it by hand.`,
+        error: `Task ${id} conflicts with "${branch}" in: ${result.conflicts.join(", ")}. Nothing was merged, and the task is still waiting for review. Rejecting it won't help: a retry keeps the task's original base, so it conflicts again (#125). Merge it into "${branch}" by hand, or cancel it, merge "${branch}" into your main branch, and delegate it again.`,
       });
     }
     deps.store.update(id, {
