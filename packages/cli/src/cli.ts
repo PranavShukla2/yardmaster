@@ -34,7 +34,9 @@ Commands:
              --concurrency <n>    attempts at once (default 2)
   doctor   Check the config, the repo, Docker, each worker CLI and the monitor
              --config <path>  --repo <dir>
-  status   List the running monitor's tasks by status, and the integration branch's state
+  status [task-id]
+           List the running monitor's tasks by status and the integration branch's state;
+           with a task id, its status, retries, feedback and latest output
              --config <path>  --json (print the monitor's JSON)
   init     Write a starter config; with your consent, gitignore .yardmaster/, register the
            MCP server with Claude Code and add the dashboard's Claude Code hooks
@@ -139,20 +141,30 @@ async function doctor(argv: string[], io: CliIo): Promise<number> {
 
 async function status(argv: string[], io: CliIo): Promise<number> {
   let values: { config?: string; json?: boolean };
+  let positionals: string[];
   try {
-    ({ values } = parseArgs({
+    ({ values, positionals } = parseArgs({
       args: argv,
       options: { config: { type: "string" }, json: { type: "boolean" } },
+      allowPositionals: true,
       strict: true,
     }));
   } catch (error) {
     io.err(`${(error as Error).message}\n\n${HELP}`);
     return 2;
   }
+  if (positionals.length > 1) {
+    io.err(`status takes at most one task id, got ${positionals.length}.\n\n${HELP}`);
+    return 2;
+  }
   const config = await readConfig(resolve(io.cwd, values.config ?? "yardmaster.config.json"), io);
   if (!config) return 1;
   return runStatus(
-    { url: monitorUrl(config.monitor.host, config.monitor.port), json: values.json ?? false },
+    {
+      url: monitorUrl(config.monitor.host, config.monitor.port),
+      json: values.json ?? false,
+      taskId: positionals[0],
+    },
     io,
     io.status,
   );
