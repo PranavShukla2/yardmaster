@@ -6,6 +6,7 @@ import { type MonitorOptions, type RunningMonitor, startMonitor } from "@yardmas
 import { adaptersFor } from "./adapters.js";
 import { type DoctorDeps, runDoctor } from "./doctor.js";
 import { runInit } from "./init.js";
+import { ghIn, runSecondOpinion, type SecondOpinionDeps } from "./second-opinion.js";
 
 /** Where output goes, and how `up` starts and waits. All injectable for tests. */
 export interface CliIo {
@@ -19,6 +20,8 @@ export interface CliIo {
   confirm?: (question: string) => Promise<boolean>;
   /** Overrides doctor's Docker and monitor probes. */
   doctor?: Partial<DoctorDeps>;
+  /** Overrides second-opinion's gh, fetch and sleep. */
+  secondOpinion?: Partial<Pick<SecondOpinionDeps, "gh" | "fetch" | "sleep">>;
 }
 
 const HELP = `Usage: yardmaster <command> [options]
@@ -34,6 +37,13 @@ Commands:
   init     Write a starter config; with your consent, gitignore .yardmaster/, register the
            MCP server with Claude Code and add the dashboard's Claude Code hooks
              --repo <dir>  --yes (accept every step)
+  second-opinion <pr>
+           Have a non-Claude worker review a GitHub PR's diff through the running monitor and
+           print the review as a PR comment; the task is cancelled afterwards, never merged
+             --worker <id>        CLI worker to ask (default opencode)
+             --monitor <url>      monitor address (default http://127.0.0.1:4317)
+             --timeout <s>        per-attempt timeout (default 900)
+             --post               post the comment with \`gh pr comment\` instead of printing it
   help     Show this help`;
 
 /** Runs the CLI with `argv` (without node and script) and returns the exit code. */
@@ -46,6 +56,8 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
       return doctor(rest, io);
     case "init":
       return init(rest, io);
+    case "second-opinion":
+      return secondOpinion(rest, io);
     case "status":
       io.err(`yardmaster ${command} isn't available yet; it's planned for M6. See the README.`);
       return 2;
@@ -159,6 +171,57 @@ async function init(argv: string[], io: CliIo): Promise<number> {
     out: io.out,
     confirm: values.yes ? async () => true : ask,
   });
+}
+
+async function secondOpinion(argv: string[], io: CliIo): Promise<number> {
+  let parsed: {
+    values: { worker?: string; monitor?: string; timeout?: string; post?: boolean };
+    positionals: string[];
+  };
+  try {
+    parsed = parseArgs({
+      args: argv,
+      options: {
+        worker: { type: "string" },
+        monitor: { type: "string" },
+        timeout: { type: "string" },
+        post: { type: "boolean" },
+      },
+      allowPositionals: true,
+      strict: true,
+    });
+  } catch (error) {
+    io.err(`${(error as Error).message}\n\n${HELP}`);
+    return 2;
+  }
+  const { values, positionals } = parsed;
+  const pr = Number(positionals[0]);
+  if (positionals.length !== 1 || !Number.isInteger(pr) || pr < 1) {
+    io.err("Give one PR number, e.g. `yardmaster second-opinion 42`.");
+    return 2;
+  }
+  const timeoutS = values.timeout === undefined ? 900 : Number(values.timeout);
+  if (!Number.isInteger(timeoutS) || timeoutS < 10 || timeoutS > 86_400) {
+    io.err(`--timeout must be whole seconds from 10 to 86400, got "${values.timeout}".`);
+    return 2;
+  }
+  return runSecondOpinion(
+    {
+      pr,
+      worker: values.worker ?? "opencode",
+      monitorUrl: values.monitor ?? "http://127.0.0.1:4317",
+      post: values.post ?? false,
+      timeoutS,
+    },
+    {
+      gh: ghIn(io.cwd),
+      fetch,
+      sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
+      out: io.out,
+      err: io.err,
+      ...io.secondOpinion,
+    },
+  );
 }
 
 /** A y/N prompt. With no terminal attached, it answers no, so scripts never change settings. */

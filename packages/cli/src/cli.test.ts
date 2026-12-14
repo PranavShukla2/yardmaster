@@ -36,6 +36,20 @@ describe("yardmaster CLI", () => {
     expect(await runCli(["doctor", "--bogus"], io())).toBe(2);
   });
 
+  it("second-opinion checks its arguments before calling gh or the monitor", async () => {
+    const gh = vi.fn();
+    const fetch = vi.fn();
+    const probe = io({ secondOpinion: { gh, fetch } });
+    expect(await runCli(["second-opinion"], probe)).toBe(2);
+    expect(await runCli(["second-opinion", "abc"], probe)).toBe(2);
+    expect(err.at(-1)).toMatch(/Give one PR number/);
+    expect(await runCli(["second-opinion", "4", "--timeout", "5"], probe)).toBe(2);
+    expect(err.at(-1)).toMatch(/--timeout must be/);
+    expect(await runCli(["second-opinion", "4", "--nope"], probe)).toBe(2);
+    expect(gh).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it("up starts the monitor with resolved paths and stops on signal", async () => {
     writeConfig({
       version: 1,
