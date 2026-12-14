@@ -1,6 +1,6 @@
 import { appendFile, mkdir, readFile, realpath } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { type DiffStats, redact, TaskIdSchema } from "@yardmaster/core";
+import { type DiffStats, RepoPathSchema, redact, TaskIdSchema } from "@yardmaster/core";
 import { git, gitSucceeds } from "./git.js";
 
 /** A task's isolated checkout. */
@@ -98,6 +98,40 @@ export class WorktreeManager {
       message,
     ]);
     return (await git(path, ["rev-parse", "HEAD"])).trim();
+  }
+
+  /**
+   * Puts `paths` back as they were where the task branch left `baseRef`: a file or folder the
+   * task added is deleted, one it changed or deleted is restored. Then commits the result, so
+   * the task's diff no longer shows them. Workers may have no way to delete files (#120), so a
+   * reviewer discards strays here instead. Returns the commit sha, or null when nothing changed.
+   */
+  async discard(
+    taskId: string,
+    paths: readonly string[],
+    baseRef = "HEAD",
+  ): Promise<string | null> {
+    const safe = paths.map((p) => RepoPathSchema.parse(p));
+    const path = this.pathFor(taskId);
+    const base = (await git(this.repoDir, ["merge-base", baseRef, branchFor(taskId)])).trim();
+    for (const p of safe) {
+      // Literal pathspecs: a name like ":(glob)*" or "*.ts" means only itself.
+      if (await gitSucceeds(path, ["cat-file", "-e", `${base}:${p}`])) {
+        await git(path, ["--literal-pathspecs", "checkout", base, "--", p]);
+      } else {
+        await git(path, [
+          "--literal-pathspecs",
+          "rm",
+          "-r",
+          "-q",
+          "-f",
+          "--ignore-unmatch",
+          "--",
+          p,
+        ]);
+      }
+    }
+    return this.commitAll(taskId, `yardmaster: discard ${safe.join(", ")} (reviewer)`);
   }
 
   /** Size of the task branch's committed changes since it left `baseRef`. */

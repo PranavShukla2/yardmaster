@@ -12,6 +12,7 @@ export { EventBus, type EventMap, type Handler, type HandlerErrorReporter } from
 export type { YardmasterBus, YardmasterEvents } from "./events.js";
 export { type NewTaskInput, NewTaskInputSchema } from "./new-task.js";
 export { REDACTED, redact } from "./redact.js";
+export { RepoPathSchema } from "./repo-path.js";
 export {
   awaitingClaude,
   CLAUDE_ROUTES,
