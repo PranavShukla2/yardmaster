@@ -313,6 +313,7 @@ describe("monitor API: writes", () => {
     expect(res.json().error).toMatch(
       /conflicts with "yardmaster-integration" in: src\/a.ts, README.md/,
     );
+    expect(res.json().error).toMatch(/Rejecting it won't help/);
     expect(store.require("a").status).toBe("needs_review");
   });
 

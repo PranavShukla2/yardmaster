@@ -174,8 +174,10 @@ the task is ready for review like any other.
   somewhere else. Start it with `yardmaster up`, or set `YARDMASTER_MONITOR_URL`.
 - **"No enabled worker serves the … tier or above"**: add a worker for that tier to `workers` in
   `yardmaster.config.json`, or pass a lower `tier`.
-- **`accept_task` reports a conflict**: reject the task with feedback asking the worker to
-  rebuild on top of the integration branch, or merge it by hand.
+- **`accept_task` reports a conflict**: another accepted task changed the same lines. Rejecting
+  won't fix it, because a retry keeps the task's original base (#125). Merge the task branch into
+  the integration branch by hand, or cancel the task, merge the integration branch into your main
+  branch, and delegate it again.
 - **`submit_task` says the task isn't waiting for Claude Code**: it isn't parked. Either it's
   already being verified, or it was never on a Claude route. Check `task_status`.
 - **`accept_task` says the integration branch is checked out**: switch that checkout to another
