@@ -21,6 +21,7 @@ export function buildPrompt(task: Task, options: { workdir?: string } = {}): str
       where,
       "- Do not commit, push, or change git configuration. Yardmaster snapshots your changes.",
       "- Do not read, print or copy credentials, tokens or environment secrets.",
+      "- Do not create scratch, temporary or backup files: you may have no way to delete them, and everything you leave is part of your change. If you created a file you can't remove, say so in your final message.",
     ].join("\n"),
   ];
   if (task.feedback.length > 0) {
