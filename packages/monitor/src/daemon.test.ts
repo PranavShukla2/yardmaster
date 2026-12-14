@@ -88,6 +88,51 @@ describe("startMonitor", { timeout: 30_000 }, () => {
     expect(git("branch", "--show-current").trim()).toBe("main");
   });
 
+  it("discards a stray file on reject, so the retry's diff is clean (#120)", async () => {
+    // Like OpenCode in #120: the first attempt leaves a stray file and the worker can't delete it.
+    const fake = new FakeAdapter({
+      script: (_run, index) =>
+        index === 0 ? { files: { "greeting.txt": "hello\n", ".noop": "" } } : {},
+    });
+    monitor = await start({ adapters: new Map([["fake", fake]]) });
+    const api = (path: string, body?: object) =>
+      fetch(`${monitor?.url}${path}`, {
+        method: body ? "POST" : "GET",
+        ...(body
+          ? { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }
+          : {}),
+      });
+    const inReview = (id: string, attempts: number) =>
+      vi.waitFor(
+        async () => {
+          const { task } = (await (await api(`/api/tasks/${id}`)).json()) as {
+            task: { status: string; attempts: number };
+          };
+          expect(task).toMatchObject({ status: "needs_review", attempts });
+        },
+        { timeout: 10_000, interval: 100 },
+      );
+
+    const created = await api("/api/tasks", {
+      title: "Add greeting",
+      spec: "Create greeting.txt containing hello.",
+      acceptance_commands: ["grep -q hello greeting.txt"],
+    });
+    const { id } = (await created.json()) as { id: string };
+    await inReview(id, 0);
+    expect(await (await api(`/api/tasks/${id}/diff`)).text()).toContain("b/.noop");
+
+    const rejected = await api(`/api/tasks/${id}/reject`, {
+      message: "Remove the stray file.",
+      discard: [".noop"],
+    });
+    expect(rejected.status).toBe(200);
+    await inReview(id, 1);
+    const diff = await (await api(`/api/tasks/${id}/diff`)).text();
+    expect(diff).toContain("+hello");
+    expect(diff).not.toContain(".noop");
+  });
+
   it("parks a Claude-routed task and verifies what Claude Code submits", async () => {
     const withClaude = parseConfig({
       version: 1,
