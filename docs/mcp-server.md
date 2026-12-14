@@ -83,7 +83,7 @@ add `.yardmaster/` to your `.gitignore`.
 | `task_diff` | The task's diff against its base, with secrets redacted. Cut at 60,000 characters. |
 | `accept_task` | Merges a task waiting for review into the integration branch (`integration_branch`, default `yardmaster-integration`). No working tree is touched. On a conflict nothing is merged. Afterwards Yardmaster re-runs acceptance on the integration branch, using `integration_commands` if set or else the task's own commands; `task_status` shows the result. |
 | `submit_task` | Hands back a task that was waiting for Claude Code once your subagent has finished in its worktree. Yardmaster commits it and runs the acceptance commands. |
-| `reject_task` | Sends feedback to the worker. Yardmaster then retries, escalates to a higher tier, or fails the task when no retries are left. |
+| `reject_task` | Sends feedback to the worker. Yardmaster then retries, escalates to a higher tier, or fails the task when no retries are left. Optional `discard`: paths to put back as they were before the task (new files deleted, changed ones restored) before the retry, for stray files a worker can't delete itself. |
 
 ### How a task is routed
 

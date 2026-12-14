@@ -46,7 +46,7 @@ export function registerReviewTools(server: McpServer, monitor: MonitorClient): 
     {
       title: "Reject a task",
       description:
-        "Rejects a task waiting for review with feedback the worker sees on its next attempt. Yardmaster then retries it, escalates it to a higher tier, or fails it once no retries are left.",
+        "Rejects a task waiting for review with feedback the worker sees on its next attempt. Yardmaster then retries it, escalates it to a higher tier, or fails it once no retries are left. To get rid of stray files (some workers can create files but not delete them), list them in discard instead of asking the worker to remove them.",
       inputSchema: z.strictObject({
         task_id: TaskIdSchema,
         feedback: z
@@ -54,15 +54,24 @@ export function registerReviewTools(server: McpServer, monitor: MonitorClient): 
           .trim()
           .min(1)
           .describe("What needs to change, written for the worker."),
+        discard: z
+          .array(z.string().trim().min(1))
+          .max(100)
+          .optional()
+          .describe(
+            "Paths, relative to the repository root, to put back as they were before the task: files the task added are deleted, files it changed are restored. Done before the retry starts.",
+          ),
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     },
-    ({ task_id, feedback }) =>
+    ({ task_id, feedback, discard }) =>
       respond(async () => {
         const next = await monitor.post<Task>(`/api/tasks/${encodeURIComponent(task_id)}/reject`, {
           message: feedback,
+          ...(discard?.length ? { discard } : {}),
         });
-        return describeRejection(next);
+        const discarded = discard?.length ? `Discarded ${discard.join(", ")}. ` : "";
+        return discarded + describeRejection(next);
       }),
   );
 }

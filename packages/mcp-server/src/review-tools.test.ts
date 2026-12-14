@@ -91,6 +91,41 @@ describe("reject_task", () => {
     ]);
   });
 
+  it("discards the listed paths before the retry, and says so", async () => {
+    const seen: string[][] = [];
+    h = await startHarness({
+      discard: async (_id, paths) => {
+        seen.push([...paths]);
+        return null;
+      },
+    });
+    addTask(h.store, "t_1");
+    moveToReview(h.store, "t_1");
+    const { text } = await h.call("reject_task", {
+      task_id: "t_1",
+      feedback: "Drop the scratch file.",
+      discard: [".noop"],
+    });
+    expect(seen).toEqual([[".noop"]]);
+    expect(text).toBe(
+      'Discarded .noop. Rejected t_1. It retries on "gemini" with your feedback (retry 1 of 2 on the standard tier).',
+    );
+  });
+
+  it("passes on the monitor's refusal of a path outside the repository", async () => {
+    h = await startHarness({ discard: async () => null });
+    addTask(h.store, "t_1");
+    moveToReview(h.store, "t_1");
+    const { text, isError } = await h.call("reject_task", {
+      task_id: "t_1",
+      feedback: "x",
+      discard: ["../outside"],
+    });
+    expect(isError).toBe(true);
+    expect(text).toMatch(/inside the repository/);
+    expect(h.store.require("t_1").status).toBe("needs_review");
+  });
+
   it("says when the task escalates, and hands Claude routes back to Claude Code", async () => {
     h = await startHarness({
       requeueOrFail: (id) =>
