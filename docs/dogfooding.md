@@ -75,6 +75,44 @@ the three CLIs let it through at first.
 Codex and `agy` have run real prompts through their adapters, but not yet a task through
 `yardmaster up`.
 
+## Second opinions on PRs
+
+`yardmaster second-opinion <pr>` has a free non-Claude worker review a pull request, through the
+monitor like any other task (#93). Run it from a clone of the repo with `gh` logged in and
+`yardmaster up` running:
+
+```sh
+node packages/cli/dist/main.js second-opinion 121                    # print the comment
+node packages/cli/dist/main.js second-opinion 121 --post             # post it with gh pr comment
+# options: --worker <id> (default opencode)  --monitor <url>  --timeout <s> (default 900)
+```
+
+- It reads the PR with `gh pr view` and `gh pr diff`, and delegates a task whose spec holds the
+  title, description and diff (redacted, and cut at 60,000 characters with a note saying so).
+- The task is pinned to that one worker with no fallback. Claude routes are refused, and if the
+  runner escalates the task to another worker after a failed attempt, the command cancels it, so
+  a review is never written by a different model than its label says.
+- The worker writes `SECOND_OPINION.md`, checked by `test -s SECOND_OPINION.md`. The command reads
+  it back from the task's diff, then cancels the task: nothing is merged.
+- The comment starts with the worker, its model and the task id, and says it isn't a Claude
+  review. It's redacted, and `@mentions` outside code are defused so posting never pings anyone.
+
+Tested with the fake worker against a real monitor (pass, `--post`, escalation, refusals), and
+one real dry run without `--post` (2026-12-14): OpenCode 1.19.6 on the free
+`opencode/deepseek-v4.1-flash-free` model reviewed PR #121 (a README quickstart and status-table
+refresh) in about ten minutes and wrote a 41-line review. Nothing was posted.
+
+- **What it got right.** All three findings hold up against the code. The quickstart's starter
+  config routes the example task to `claude-sonnet`, so the task waits for Claude Code and
+  `submit_task`, a step the quickstart doesn't mention. An OpenCode worker appended after
+  `claude-sonnet` with the same tiers is never picked, because routing takes the first match in
+  config order. And the status banner in `docs/mcp-server.md` still says "only against the fake
+  worker", which the PR's own README row contradicts. It said "No issues found." for tests and
+  security, which is fair for a docs PR.
+- **What to watch.** Some of its `file:line` references are a few lines off. The PR was already
+  merged, so the worktree held the PR's changes, although the spec says it doesn't; reviews of
+  open PRs don't have that mismatch.
+
 ## Getting the workers at all
 
 - **Gemini CLI** no longer accepts personal Google logins, so it was dropped. Its replacement is
@@ -99,7 +137,7 @@ or CI caught:
 
 ## Not yet tried
 
-- A second-opinion review of a PR by a non-Claude worker (#93).
+- Posting a second opinion to a real PR with `--post` (only dry runs so far, see above).
 - Driving Yardmaster from a live Claude Code session through the MCP server. The tools are
   tested through the monitor, but not with Claude Code calling them.
 - The Claude Code hand-off (ADR 0006) with a real subagent, rather than a simulated one.

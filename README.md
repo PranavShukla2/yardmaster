@@ -112,6 +112,7 @@ The full walkthrough is in [docs/mcp-server.md](docs/mcp-server.md).
 | Claude Code hooks → monitor (HTTP hooks; identity fields only) | 🧪 (not yet checked against a live session) |
 | Integration re-check: acceptance re-run on the integration branch after each accept | 🧪 |
 | Web dashboard: live board, task page (output, diff, history, feedback), resource meters, worker panel | 🧪 (checked in headless Chrome against real tasks) |
+| `yardmaster second-opinion <pr>`: a non-Claude worker reviews a PR's diff; prints the labelled comment, or posts it with `--post` | 🧪 (tested with the fake worker; one real OpenCode dry run without `--post`, see [dogfooding](docs/dogfooding.md#second-opinions-on-prs)) |
 | `yardmaster up`, `doctor`, `init` | 🧪 (run from source; `init --yes` not yet tried on a real Claude Code setup) |
 | npm package / one-line install | 📋 |
 | Optional API-key mode (`ANTHROPIC_API_KEY`, billed per token, off by default) | 📋 |
