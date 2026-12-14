@@ -1,5 +1,5 @@
 import type { Task, TaskStatus } from "@yardmaster/core";
-import type { IntegrationState } from "@yardmaster/monitor";
+import type { IntegrationState, TaskLogView } from "@yardmaster/monitor";
 
 /** What `yardmaster status` needs; injectable for tests. */
 export interface StatusDeps {
@@ -13,7 +13,12 @@ export interface StatusOptions {
   url: string;
   /** Print the monitor's JSON as is instead of a summary. */
   json: boolean;
+  /** Show this one task in detail instead of the list. */
+  taskId?: string | undefined;
 }
+
+/** How many of a task's latest output lines the detail view shows. */
+const OUTPUT_LINES = 20;
 
 /** Where `out` and `err` lines go. */
 export interface StatusOutput {
@@ -55,6 +60,8 @@ async function getJson<T>(url: string, path: string, deps: StatusDeps): Promise<
     );
   }
   const body = (await response.json().catch(() => ({}))) as { error?: string };
+  // A 404's error already names the task and says to check the id.
+  if (response.status === 404 && body.error) throw new MonitorError(body.error);
   if (!response.ok) {
     throw new MonitorError(
       `The monitor at ${url} answered ${response.status}: ${body.error ?? response.statusText}`,
@@ -64,8 +71,9 @@ async function getJson<T>(url: string, path: string, deps: StatusDeps): Promise<
 }
 
 /**
- * Prints the running monitor's tasks, grouped by status, and the integration branch's state.
- * Returns 1 when the monitor can't be reached or refuses, 0 otherwise.
+ * Prints the running monitor's tasks, grouped by status, and the integration branch's state;
+ * or, given a task id, that task's status, attempts, feedback and latest output.
+ * Returns 1 when the monitor can't be reached, refuses or doesn't know the task, 0 otherwise.
  */
 export async function runStatus(
   options: StatusOptions,
@@ -74,6 +82,16 @@ export async function runStatus(
 ): Promise<number> {
   const deps: StatusDeps = { fetch, now: () => new Date(), ...overrides };
   try {
+    if (options.taskId !== undefined) {
+      const path = `/api/tasks/${encodeURIComponent(options.taskId)}`;
+      const [detail, logs] = await Promise.all([
+        getJson<{ task: Task }>(options.url, path, deps),
+        getJson<TaskLogView>(options.url, `${path}/logs`, deps),
+      ]);
+      if (options.json) io.out(JSON.stringify({ ...detail, logs }, null, 2));
+      else printTask(detail.task, logs, io.out, deps.now());
+      return 0;
+    }
     const [tasks, integration] = await Promise.all([
       getJson<Task[]>(options.url, "/api/tasks", deps),
       getJson<IntegrationState>(options.url, "/api/integration", deps),
@@ -119,6 +137,35 @@ function printBoard(
   }
   out("");
   for (const line of describeIntegration(integration, now)) out(line);
+}
+
+function printTask(task: Task, logs: TaskLogView, out: (line: string) => void, now: Date): void {
+  out(`${task.id}  ${task.title}`);
+  out(`  status    ${task.status} (updated ${ago(task.updated_at, now)} ago)`);
+  out(`  worker    ${task.worker}, tier ${task.tier} (${task.tier_source})`);
+  // attempts counts retries on the current tier; escalation resets it (ADR 0003).
+  out(`  retries   ${task.attempts} of ${task.budgets.max_retries} used on this tier`);
+  if (task.branch) out(`  branch    ${task.branch}`);
+  // A failure summary can span lines (it quotes the failing command); keep them in the column.
+  for (const [i, line] of (task.result_summary ?? "").split("\n").entries())
+    if (line || i > 0) out(`${i === 0 ? "  summary   " : "            "}${line}`);
+  if (task.feedback.length > 0) {
+    out("");
+    out("Feedback:");
+    for (const f of task.feedback) {
+      out(`  attempt ${f.attempt}, ${f.source}:`);
+      for (const line of f.message.split("\n")) out(`    ${line}`);
+    }
+  }
+  out("");
+  const total = logs.lines.length + logs.dropped;
+  if (total === 0) {
+    out("No output kept for this task (the monitor keeps it in memory only).");
+    return;
+  }
+  const shown = logs.lines.slice(-OUTPUT_LINES);
+  out(`Output (last ${shown.length} of ${total} lines):`);
+  for (const l of shown) out(`  ${l.stream === "stdout" ? "" : `[${l.stream}] `}${l.line}`);
 }
 
 function describeIntegration(state: IntegrationState, now: Date): string[] {
