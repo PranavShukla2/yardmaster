@@ -31,6 +31,7 @@ describe("yardmaster CLI", () => {
     expect(await runCli(["frobnicate"], io())).toBe(2);
     expect(err.at(-1)).toMatch(/Unknown command "frobnicate"/);
     expect(await runCli(["status", "--bogus"], io())).toBe(2);
+    expect(await runCli(["status", "t_a", "t_b"], io())).toBe(2);
     expect(await runCli(["init", "--bogus"], io())).toBe(2);
     expect(await runCli(["doctor", "--bogus"], io())).toBe(2);
   });
