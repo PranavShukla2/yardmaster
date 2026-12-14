@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { makeTestRepo } from "./test-repo.js";
@@ -172,5 +172,64 @@ describe("diff", () => {
     expect(patch).toContain("+++ b/config.ts");
     expect(patch).toContain("[REDACTED]");
     expect(patch).not.toContain("sk-ant-api03-");
+  });
+});
+
+describe("discard", () => {
+  it("deletes files the task added and restores ones it changed or deleted", async () => {
+    const wt = await manager.create("t_1");
+    writeFileSync(join(wt.path, "keep.ts"), "kept\n");
+    writeFileSync(join(wt.path, ".noop"), "");
+    writeFileSync(join(wt.path, "README.md"), "changed\n");
+    await manager.commitAll("t_1", "attempt 1");
+
+    const sha = await manager.discard("t_1", [".noop", "README.md"], "main");
+    expect(sha).toMatch(/^[0-9a-f]{40}$/);
+    expect(existsSync(join(wt.path, ".noop"))).toBe(false);
+    expect(readFileSync(join(wt.path, "README.md"), "utf8")).toBe("hello\n");
+    expect(repo.run("-C", wt.path, "status", "--porcelain")).toBe("");
+    expect(await manager.diffStats("t_1", "main")).toEqual({
+      files_changed: 1,
+      insertions: 1,
+      deletions: 0,
+    });
+    expect(repo.run("log", "-1", "--format=%s", "yardmaster/t_1").trim()).toBe(
+      "yardmaster: discard .noop, README.md (reviewer)",
+    );
+  });
+
+  it("removes a whole folder the task added, and restores a file it deleted", async () => {
+    const wt = await manager.create("t_1");
+    repo.run("-C", wt.path, "rm", "-q", "README.md");
+    mkdirSync(join(wt.path, "tmp/deep"), { recursive: true });
+    writeFileSync(join(wt.path, "tmp/deep/x"), "x\n");
+    await manager.commitAll("t_1", "attempt 1");
+
+    await manager.discard("t_1", ["tmp", "README.md"], "main");
+    expect(existsSync(join(wt.path, "tmp"))).toBe(false);
+    expect(readFileSync(join(wt.path, "README.md"), "utf8")).toBe("hello\n");
+  });
+
+  it("treats paths literally, so a glob only matches a file of that name", async () => {
+    const wt = await manager.create("t_1");
+    writeFileSync(join(wt.path, "a.ts"), "a\n");
+    writeFileSync(join(wt.path, "*.ts"), "star\n");
+    await manager.commitAll("t_1", "attempt 1");
+    await manager.discard("t_1", ["*.ts"], "main");
+    expect(existsSync(join(wt.path, "*.ts"))).toBe(false);
+    expect(existsSync(join(wt.path, "a.ts"))).toBe(true);
+  });
+
+  it("returns null when the paths are already as they were", async () => {
+    await manager.create("t_1");
+    expect(await manager.discard("t_1", ["README.md", "never-existed.txt"], "main")).toBeNull();
+  });
+
+  it("refuses paths outside the worktree or inside .git before touching git", async () => {
+    const wt = await manager.create("t_1");
+    await expect(manager.discard("t_1", ["../outside"], "main")).rejects.toThrow();
+    await expect(manager.discard("t_1", ["/etc/hosts"], "main")).rejects.toThrow();
+    await expect(manager.discard("t_1", [".git/config"], "main")).rejects.toThrow();
+    expect(existsSync(join(wt.path, "README.md"))).toBe(true);
   });
 });
