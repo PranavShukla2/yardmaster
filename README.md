@@ -123,6 +123,8 @@ keeps writes inside the worktree, and how to add one: [docs/adapters.md](docs/ad
 
 How the pieces fit: [docs/architecture.md](docs/architecture.md). Decisions are recorded in
 [docs/adr/](docs/adr/).
+What happened when it ran real work, including what the models got wrong:
+[docs/dogfooding.md](docs/dogfooding.md).
 
 ## Compliance by design
 
