@@ -31,6 +31,7 @@ describe("buildPrompt", () => {
     expect(prompt).toContain("Retry failed fetches 3 times with backoff.");
     expect(prompt).toContain("- `pnpm test`\n- `pnpm typecheck`");
     expect(prompt).toContain("Do not commit, push");
+    expect(prompt).toContain("Do not create scratch, temporary or backup files");
     expect(prompt).not.toContain("Earlier attempts");
   });
 
