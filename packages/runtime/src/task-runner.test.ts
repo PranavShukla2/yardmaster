@@ -148,6 +148,38 @@ describe("TaskRunner", () => {
       expect(handoffFor(again)?.prompt).toContain("Attempt 1 (acceptance):");
     });
 
+    it.each([
+      ["cancelled", undefined, null],
+      [
+        "cap_exceeded",
+        new CapExceeded("disk_mb", "Worktree uses 900 MB."),
+        "Worktree uses 900 MB.",
+      ],
+    ] as const)(
+      "ends %s, not parked, when aborted during worktree creation",
+      async (status, reason, summary) => {
+        setup(null, claude);
+        const controller = new AbortController();
+        // Resolves only after the abort, like a cancel that lands while git is still working.
+        class AbortingWorktrees extends WorktreeManager {
+          override async create(taskId: string, baseRef?: string) {
+            const worktree = await super.create(taskId, baseRef);
+            controller.abort(reason);
+            return worktree;
+          }
+        }
+        const runner = new TaskRunner({
+          store,
+          worktrees: new AbortingWorktrees({ repoDir: repo.dir }),
+          adapters: new Map(),
+          executorFor: () => new HostExecutor(),
+        });
+        const done = await runner.runAttempt("t_1", controller.signal);
+        expect(done).toMatchObject({ status, result_summary: summary });
+        expect(handoffFor(done)).toBeNull();
+      },
+    );
+
     it("refuses to take back a task that isn't parked for Claude Code", async () => {
       const { runner } = setup({ script: {} });
       await expect(runner.submitHandoff("t_1")).rejects.toThrow(HandoffError);

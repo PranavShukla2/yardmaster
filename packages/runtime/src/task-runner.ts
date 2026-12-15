@@ -92,6 +92,9 @@ export class TaskRunner {
     const worktree = await worktrees.create(queued.id, this.deps.baseRef ?? "HEAD");
     store.update(queued.id, { branch: worktree.branch, worktree_path: worktree.path });
     const task = store.transition(queued.id, "running");
+    // A cancel or cap breach can land while the worktree is being created. Check before parking a
+    // Claude-routed task, or it would sit in running after the caller was told it stopped (#131).
+    if (signal.aborted) return this.#stopped(task.id, signal);
 
     const model = claudeModelFor(task.worker);
     if (model) {
