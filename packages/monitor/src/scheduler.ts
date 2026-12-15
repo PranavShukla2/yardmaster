@@ -91,13 +91,17 @@ export class Scheduler {
 
   /** Cancels a task: aborts its running attempt, or cancels it directly if it isn't running. */
   async cancel(taskId: string): Promise<Task> {
+    const { store } = this.#opts;
     const active = this.#active.get(taskId);
     if (active) {
       active.controller.abort();
       await active.done;
-      return this.#opts.store.require(taskId);
+      // An attempt that had already parked the task for Claude Code when the abort landed
+      // returns it still running; the cancel was confirmed, so finish it here (#131).
+      const after = store.require(taskId);
+      return awaitingClaude(after) ? store.transition(taskId, "cancelled") : after;
     }
-    return this.#opts.store.transition(taskId, "cancelled");
+    return store.transition(taskId, "cancelled");
   }
 
   /**

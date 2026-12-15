@@ -161,6 +161,24 @@ describe("Scheduler", () => {
     expect(scheduler.running).toEqual([]);
   });
 
+  it("cancels a parked Claude task, even one an attempt parked as the abort landed", async () => {
+    add("parked", "running", "claude-opus");
+    add("racing", "queued", "claude-opus");
+    // Parks the task whatever the signal says, like an attempt that passed its abort check
+    // just before the cancel arrived.
+    const runner: AttemptRunner = {
+      async runAttempt(id, signal) {
+        await new Promise((resolve) => signal.addEventListener("abort", resolve, { once: true }));
+        return store.transition(id, "running");
+      },
+    };
+    scheduler = new Scheduler({ store, runner, concurrency: 1, pollMs: 10 });
+    scheduler.start();
+    await vi.waitFor(() => expect(scheduler?.running).toEqual(["racing"]));
+    expect((await scheduler.cancel("parked")).status).toBe("cancelled");
+    expect((await scheduler.cancel("racing")).status).toBe("cancelled");
+  });
+
   it("fails tasks a crash left mid-attempt, on start", () => {
     add("was-running", "running");
     add("was-verifying", "verifying");
